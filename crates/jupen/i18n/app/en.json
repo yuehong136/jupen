@@ -379,7 +379,7 @@
   "first.yours_more": "Red marks are its guesses. Click one to change it. You can edit the Chinese line too, then press Enter.",
   "first.ready": "You’re set",
   "first.ready_more": "Select Chinese in any app and press {{key}}. Hold it to talk instead.",
-  "first.offline": "This one is a built-in example. It used no network and no key.",
+  "first.offline": "This one is built in. It needs no network and no key.",
   "first.cost": "A line costs about half a cent, billed to your own account.",
   "first.press": "Or click here instead",
   "first.skip": "Skip",
