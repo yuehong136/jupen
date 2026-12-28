@@ -44,16 +44,26 @@ shot 4 1-落了一笔
 stop
 start
 sleep 5
-# 跳过示范，就是设置窗口，系统这时来问授权。
-press 'key code 48'
-press 'key code 49'
-shot 4 2-跳过以后
+# 跳过示范，就是设置窗口，系统这时来问授权。窗口宽 640、高 690，“跳过”在右下。
+osascript >>"$out/跳过.log" 2>&1 <<'END'
+tell application "System Events" to tell (first process whose name is "jupen")
+  set {x, y} to position of window 1
+  click at {x + 437, y + 636}
+end tell
+END
+shot 6 2-跳过以后
 stop
 
 # 选中一句，⌥E，看朱批，Enter 写回去。
 text=$(mktemp -d)/jupen.txt
 printf '这个需求先别急着做，等我跟老板对一下再说' >"$text"
 open -a TextEdit "$text"
+# 慢的机器上，软件开了，窗口还没出来。
+for i in $(seq 60); do
+  [ "$(osascript -e 'tell application "System Events" to count windows of process "TextEdit"' 2>/dev/null)" = 1 ] && break
+  sleep 1
+done
+say "等文本编辑的窗口：${i} 秒"
 "$app" --demo --tray >"$out/演示.log" 2>&1 &
 demo=$!
 sleep 5

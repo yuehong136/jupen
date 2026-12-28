@@ -26,6 +26,8 @@ pub struct Screen {
     pub width: i32,
     pub height: i32,
     pub scale: f32,
+    /// 最上面被系统占着的高度，逻辑坐标。Mac 的菜单栏在那里，不能压住。
+    pub taken: f32,
 }
 
 /// 透明窗口在这块屏幕上的位置和大小。
@@ -102,10 +104,11 @@ pub fn place(anchor: Anchor, screen: &Screen) -> Frame {
     let (right, bottom) = point(spot.right, spot.bottom);
     let (wide, tall) = (screen.width as f32 / screen.scale, screen.height as f32 / screen.scale);
 
+    let ceiling = screen.taken + KEEP;
     let below = GAP + BAR;
     let tallest = TALLEST + below;
     let shortest = SHORTEST + below;
-    let above_fits = top - BESIDE - KEEP >= shortest;
+    let above_fits = top - BESIDE - ceiling >= shortest;
     let anchor = match anchor {
         // 原文太长，上下都放不下，只好盖上去。
         Anchor::Near(spot) if !above_fits && tall - KEEP - (bottom + BESIDE) < shortest => Anchor::Over(spot),
@@ -124,14 +127,15 @@ pub fn place(anchor: Anchor, screen: &Screen) -> Frame {
         Anchor::Over(_) => (bottom + PAD_BOTTOM + below).min(tall - KEEP),
         Anchor::Beside(_) | Anchor::Near(_) => top - BESIDE,
     };
-    let (start, end, grow_up) = if end - KEEP >= shortest {
-        ((end - tallest).max(KEEP), end, true)
+    let (start, end, grow_up) = if end - ceiling >= shortest {
+        ((end - tallest).max(ceiling), end, true)
     } else {
         // 上面放不下，从这里往下长。
         let start = match anchor {
-            Anchor::Over(_) => (top - PAD_BOTTOM).max(KEEP),
+            Anchor::Over(_) => top - PAD_BOTTOM,
             Anchor::Beside(_) | Anchor::Near(_) => bottom + BESIDE,
-        };
+        }
+        .max(ceiling);
         (start, (start + tallest).min(tall - KEEP), false)
     };
     Frame { x: paper_left - EDGE, y: start - EDGE, width: paper + 2.0 * EDGE, height: end - start + 2.0 * EDGE, grow_up }
@@ -141,7 +145,7 @@ pub fn place(anchor: Anchor, screen: &Screen) -> Frame {
 mod tests {
     use super::*;
 
-    const BIG: Screen = Screen { left: 0, top: 0, width: 3840, height: 2160, scale: 2.0 };
+    const BIG: Screen = Screen { left: 0, top: 0, width: 3840, height: 2160, scale: 2.0, taken: 0.0 };
 
     fn spot(left: i32, top: i32, right: i32, bottom: i32) -> Spot {
         Spot { left, top, right, bottom }
@@ -176,6 +180,16 @@ mod tests {
     }
 
     #[test]
+    fn leaves_the_menu_bar_alone() {
+        let mac = Screen { taken: 33.0, ..BIG };
+        for at in [spot(0, 0, 0, 0), spot(100, 70, 400, 110), spot(100, 600, 400, 640)] {
+            for anchor in [Anchor::Over(at), Anchor::Beside(at), Anchor::Near(at)] {
+                assert!(place(anchor, &mac).y + EDGE >= 33.0 + KEEP, "{anchor:?}");
+            }
+        }
+    }
+
+    #[test]
     fn their_words_stay_visible_unless_they_fill_the_screen() {
         let f = place(Anchor::Near(spot(400, 1000, 2000, 1240)), &BIG);
         assert!(f.grow_up && ends(f).1 <= 500.0 - BESIDE);
@@ -196,7 +210,7 @@ mod tests {
 
     #[test]
     fn a_second_screen_with_another_scale_uses_its_own_coordinates() {
-        let side = Screen { left: -1920, top: 200, width: 1920, height: 1080, scale: 1.0 };
+        let side = Screen { left: -1920, top: 200, width: 1920, height: 1080, scale: 1.0, taken: 0.0 };
         assert_eq!(screen_at(&[BIG, side], (-900, 700)), 1);
         assert_eq!(screen_at(&[BIG, side], (99_999, 0)), 0);
         let f = place(Anchor::Over(spot(-1000, 700, -400, 720)), &side);

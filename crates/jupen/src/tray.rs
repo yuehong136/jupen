@@ -38,7 +38,8 @@ pub fn start(id: &str, name: &'static str, pick: impl Fn(Pick) + Send + Sync + '
     #[cfg(not(target_os = "macos"))]
     let nib = include_bytes!("../assets/nib.png");
     let icon = TrayIcon::from_png(nib)?.template(true);
-    let spec = TraySpec::new(id, name, icon).tooltip(tooltip(name)).menu(menu());
+    // Mac 上点图标就该出菜单，别的系统上左键是打开。
+    let spec = TraySpec::new(id, name, icon).tooltip(tooltip(name)).menu(menu()).menu_on_primary_click(cfg!(target_os = "macos"));
     let tray = Tray::new(spec, move |event| match event {
         TrayEvent::Activate { .. } => pick(Pick::Settings),
         TrayEvent::Menu(id) => match id.as_str() {

@@ -1000,7 +1000,15 @@ fn show(overlay: &OverlayHandle<Slip>, anchor: Anchor, take_keys: bool, change: 
                 // 和平台层说的坐标同一种单位：Windows 和 X11 是像素，macOS 和 Wayland 是点。
                 let [left, top, width, height] = d.native_bounds();
                 let points = f64::from(d.size.0) / d.scale;
-                Screen { left: left as i32, top: top as i32, width: width as i32, height: height as i32, scale: (width / points) as f32 }
+                let taken = f64::from(d.work_area().0.1 - d.position.1).max(0.0) / d.scale;
+                Screen {
+                    left: left as i32,
+                    top: top as i32,
+                    width: width as i32,
+                    height: height as i32,
+                    scale: (width / points) as f32,
+                    taken: taken as f32,
+                }
             })
             .collect();
         let at = frame::screen_at(&screens, anchor.spot().middle());
