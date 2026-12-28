@@ -345,7 +345,8 @@ fn asked(wire: &mut TcpStream) -> Option<Vec<(String, String)>> {
     wire.set_nonblocking(false).ok()?;
     wire.set_read_timeout(Some(Duration::from_millis(500))).ok()?;
     let (mut head, mut piece) = (Vec::new(), [0; 4096]);
-    while !head.windows(2).any(|two| two == b"\r\n") && head.len() < 32 << 10 {
+    // 要读到空行为止。没读完就关掉，系统会当成出错，浏览器显示的是“连接已重置”，不是我们的那一页。
+    while !head.windows(4).any(|end| end == b"\r\n\r\n") && head.len() < 32 << 10 {
         match wire.read(&mut piece) {
             Ok(0) => return None,
             Ok(n) => head.extend_from_slice(&piece[..n]),
@@ -490,7 +491,10 @@ mod tests {
     fn come_back(back: &str, with: &str) -> String {
         let (host, path) = back.strip_prefix("http://").unwrap().split_once('/').unwrap();
         let mut wire = TcpStream::connect(host.replace("localhost", "127.0.0.1")).unwrap();
-        write!(wire, "GET /{path}?{with} HTTP/1.1\r\nhost: {host}\r\n\r\n").unwrap();
+        write!(wire, "GET /{path}?{with} HTTP/1.1\r\n").unwrap();
+        // 后半截晚到一点，也要看到完整的一页，而不是“连接已重置”。
+        thread::sleep(Duration::from_millis(30));
+        write!(wire, "host: {host}\r\n\r\n").unwrap();
         let mut page = String::new();
         wire.read_to_string(&mut page).unwrap();
         page
