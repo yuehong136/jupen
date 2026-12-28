@@ -122,7 +122,7 @@ npx skills add yuehong136/jupen
 | --- | --- |
 | **Windows** | 每天在用。写回测过 Chrome、Edge、记事本、Cursor、Windows Terminal、传统控制台和 mintty，微信、飞书和 WPS 还没测。 |
 | **Linux** | 预览版。只在虚拟桌面里测过，还没上过真机：X11 上测了 Chrome、GTK 和 Qt 程序、LXTerminal 和 xterm，Wayland 上测了 GNOME 50。在 Wayland 上第一次用，GNOME 会问你两次：一次是快捷键，一次是粘贴。边打边译只在 X11 上能用。KDE 和别的 Wayland 桌面没测过。 |
-| **macOS** | 预览版。用脚本在 GitHub 的 Mac（macOS 15）上跑过，能打开，也能改写“文本编辑”里的一句话。还没有人天天用，别的软件也没测过。你要是试了，[告诉我们结果](https://github.com/yuehong136/jupen/issues/new/choose)。有新版会提醒，要自己下载。 |
+| **macOS** | 预览版。用脚本在 GitHub 的 Mac（macOS 15 和 26）上跑过，能打开，也能改写“文本编辑”里的一句话。还没有人天天用，别的软件也没测过。你要是试了，[告诉我们结果](https://github.com/yuehong136/jupen/issues/new/choose)。有新版会提醒，要自己下载。 |
 
 确认不了写没写进去时，它会直说，并把英文留在剪贴板上。
 

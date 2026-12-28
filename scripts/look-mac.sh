@@ -63,8 +63,9 @@ stop
 # 选中一句，⌥E，看朱批，Enter 写回去。
 open -a TextEdit "$text"
 windows() { osascript -e 'tell application "System Events" to count windows of process "TextEdit"' 2>/dev/null; }
-# 慢的机器上，软件开了，窗口还没出来。等不到就新建一个，把字贴进去。
-for i in $(seq 180); do [ "$(windows)" = 1 ] && break; sleep 1; done
+# 慢的机器上，软件开了，窗口要过十来分钟才出来。等不到就新建一个，把字贴进去。
+began=$(date +%s)
+while [ "$(windows)" != 1 ] && [ $(($(date +%s) - began)) -lt 900 ]; do sleep 2; done
 if [ "$(windows)" != 1 ]; then
   open -a TextEdit
   press 'keystroke "n" using command down'
@@ -72,7 +73,7 @@ if [ "$(windows)" != 1 ]; then
   LC_CTYPE=UTF-8 pbcopy <"$text"
   press 'keystroke "v" using command down'
 fi
-say "等文本编辑的窗口：${i} 秒，现在有 $(windows) 个"
+say "等文本编辑的窗口：$(($(date +%s) - began)) 秒，现在有 $(windows) 个"
 "$app" --demo --tray >"$out/演示.log" 2>&1 &
 demo=$!
 sleep 5

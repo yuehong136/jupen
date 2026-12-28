@@ -31,6 +31,8 @@ use crate::tray;
 
 /// 写入后头这么久多按的 Enter 会被拦下，免得把刚写好的话发出去。
 const GUARD: Duration = Duration::from_millis(400);
+/// 边打边译按了 Tab，选回那一段最多试这么久。软件忙的时候会慢半拍。
+const PICK_UP: Duration = Duration::from_millis(1200);
 /// 有的软件要松开快捷键才能问选中了什么。等过这么久还按着，就是要说话了。
 const TAP: Duration = Duration::from_millis(320);
 /// 写完以后，墨条留多久。
@@ -882,12 +884,18 @@ impl Desk {
 
     /// 把英文写回去，然后只留墨条说一声。
     fn put(&mut self, english: &str) {
+        let mut astray = false;
         if self.following().is_some() {
             self.watcher.finish();
             platform::keys::wait_tab_up(TAP);
-            if !self.pick_up() {
-                // 按 Tab 的同时字又变了：英文对不上了，不动原文。
-                return self.close();
+            let began = Instant::now();
+            while !self.pick_up() {
+                if began.elapsed() > PICK_UP {
+                    // 按 Tab 的同时字又变了：英文对不上了，不动原文，英文留在剪贴板上。
+                    astray = true;
+                    break;
+                }
+                thread::sleep(Duration::from_millis(40));
             }
         }
         self.last = english.to_owned();
@@ -920,9 +928,11 @@ impl Desk {
             open.capture = now;
             open.reply = false;
         }
-        let report = if open.reply { platform::hand_over(english) } else { write_back(&open.capture, english) };
+        let report = if astray || open.reply { platform::hand_over(english) } else { write_back(&open.capture, english) };
         let pressed = Instant::now();
-        let (message, good) = if open.reply && matches!(report.outcome, Outcome::Copied(_)) {
+        let (message, good) = if astray && matches!(report.outcome, Outcome::Copied(_)) {
+            (t!("done.changed").into(), false)
+        } else if open.reply && matches!(report.outcome, Outcome::Copied(_)) {
             (t!("done.reply", paste = brand::PASTE), true)
         } else {
             explain(&report, open.capture.selected.is_some())
