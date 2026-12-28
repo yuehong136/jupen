@@ -6,10 +6,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use objc2_core_foundation::CFString;
-use objc2_core_graphics::{
-    CGEvent, CGEventField, CGEventFlags, CGEventSource, CGEventSourceStateID, CGEventTapLocation, CGEventType, CGPreflightPostEventAccess,
-};
-use objc2_foundation::{NSOperatingSystemVersion, NSProcessInfo};
+use objc2_core_graphics::{CGEvent, CGEventField, CGEventFlags, CGEventSource, CGEventSourceStateID, CGEventTapLocation, CGEventType};
 
 use crate::system::access;
 
@@ -32,14 +29,8 @@ fn held(flags: CGEventFlags) -> bool {
     CGEventSource::flags_state(CGEventSourceStateID::HIDSystemState).0 & flags.0 != 0
 }
 
-/// 系统让不让我们发按键。macOS 27.3 起“读屏幕上的字”和“发按键”分开授权，没授权时按键会被悄悄丢掉。
-fn allowed() -> bool {
-    let split = NSOperatingSystemVersion { majorVersion: 27, minorVersion: 3, patchVersion: 0 };
-    access::granted() && (!NSProcessInfo::processInfo().isOperatingSystemAtLeastVersion(split) || CGPreflightPostEventAccess())
-}
-
 fn command(key: u16) -> bool {
-    if !allowed() {
+    if !access::granted() {
         return false;
     }
     let events = [

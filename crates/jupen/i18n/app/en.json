@@ -63,6 +63,7 @@
   "main.unknown": "Couldn’t check for updates",
   "main.left": "Jupen wasn’t allowed to control the keyboard, so translations go on the clipboard for you to paste. Changed your mind? Reopen Jupen and choose Allow",
   "main.ask": "One more step: turn on Jupen in System Settings → Privacy & Security → Accessibility, so it can read what you select and write the translation back",
+  "main.ask_apps": "One more step: turn on Jupen in System Settings → Privacy & Security → System & App Protection Override. You can click Choose Apps and pick only the apps you write in, set to At Any Time",
   "paste.admin": "That’s an admin key, and it can’t write text. Create a regular one",
   "paste.claude": "Claude keys can’t be used directly yet. Its models work through OpenRouter",
   "trouble.bad_key": "That key doesn’t work. Try another",

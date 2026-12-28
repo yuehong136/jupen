@@ -4,7 +4,7 @@
 
 ## 0.1.0
 
-第一个公开版本。Windows 11 是正式版；macOS 和 Linux 是预览版，还没在真机上测过。Linux 支持 X11 和 GNOME 48 以上的 Wayland。
+第一个公开版本。Windows 11 是正式版；macOS 和 Linux 是预览版：macOS 只用脚本在 GitHub 的 Mac 上走过一遍，Linux 只在虚拟桌面里测过。Linux 支持 X11 和 GNOME 48 以上的 Wayland。
 
 - 选中中文按 Alt E，英文写回原处，猜的词标成红色，按数字就换
 - 拿不准会先问一句，还会告诉你对方会读到什么

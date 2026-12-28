@@ -28,6 +28,11 @@ pub fn ask() {
     access::ask();
 }
 
+/// 授权可以只给几个软件。
+pub fn by_app() -> bool {
+    access::by_app()
+}
+
 /// 用户允许我们读字和按键了。
 pub fn allowed() -> bool {
     access::granted()

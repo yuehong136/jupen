@@ -22,6 +22,11 @@ pub fn prepare() {
 /// 只有 Mac 要先请系统弹窗问。
 pub fn ask() {}
 
+/// 新的 macOS 可以只授权几个软件，别的系统没有这回事。
+pub fn by_app() -> bool {
+    false
+}
+
 /// 程序退出前叫一次。
 pub fn leave() {
     clipboard::hand_over();

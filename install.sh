@@ -68,7 +68,8 @@ if [ $system = macos ]; then
   ln -sf "$app/Contents/MacOS/jupen" "$bin/jupen"
   open "$app"
   echo "Jupen is in $app and is open now."
-  echo "macOS will ask you to allow it in System Settings > Privacy & Security > Accessibility."
+  echo "It will ask you to allow it in System Settings > Privacy & Security > Accessibility."
+  echo "On macOS 27.3 or newer the page is System & App Protection Override, and you can pick just the apps you write in."
 else
   chmod +x "$tmp/$file"
   "$tmp/$file" --version >/dev/null || die "this build does not run here, so nothing was installed. It needs Ubuntu 24.04, Debian 13 or newer"

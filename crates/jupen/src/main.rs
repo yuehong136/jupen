@@ -499,7 +499,7 @@ pub(crate) fn ask_to_be_allowed(window: &rune::AppHandle<settings::Settings>) {
     }
 
     static ASKING: AtomicBool = AtomicBool::new(false);
-    let ask = t!("main.ask");
+    let ask = if platform::by_app() { t!("main.ask_apps") } else { t!("main.ask") };
     if platform::allowed() || ASKING.swap(true, Ordering::Relaxed) {
         return;
     }
