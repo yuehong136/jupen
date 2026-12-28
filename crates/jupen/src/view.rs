@@ -104,8 +104,9 @@ const LARGE: TextStyle = TextStyle { line_height: 58.0, tracking: -0.21, ..TextS
 const READING: TextStyle = TextStyle { line_height: 40.0, ..TextStyle::new(18.0, 400.0) };
 /// 边打边译的英文挨着正在打的字，小一号，不抢眼。
 const ALONG: TextStyle = TextStyle { line_height: 44.0, ..TextStyle::new(17.0, 500.0) };
-const BRUSH: TextStyle =
-    TextStyle { family: Family::Named("KaiTi, Kaiti SC, STKaiti, Jupen Kai"), line_height: 19.0, ..TextStyle::new(17.0, 400.0) };
+const BRUSH: TextStyle = TextStyle { family: Family::Named(KAI), line_height: 19.0, ..TextStyle::new(17.0, 400.0) };
+/// Mac 上的楷体是要另外下载的：一提它的名字，系统就弹窗问要不要下载，程序也停在那里等。所以只用自己带的。
+const KAI: &str = if cfg!(target_os = "macos") { "Jupen Kai" } else { "KaiTi, Jupen Kai" };
 const TYPING: TextStyle = TextStyle { line_height: 32.0, ..TextStyle::new(20.0, 400.0) };
 const TINY: TextStyle = TextStyle::new(13.0, 400.0);
 pub const KEYCAP: TextStyle = TextStyle { family: Family::SystemMono, ..TextStyle::new(12.0, 400.0) };
@@ -439,7 +440,11 @@ fn more(s: &Slip) -> Option<(&'static str, &'static str, Press)> {
 }
 
 /// 几个系统上常见的中文黑体，谁在就用谁。
-const SANS_HAN: &str = "PingFang SC, Microsoft YaHei UI, Noto Sans CJK SC, Noto Sans SC, Source Han Sans SC, WenQuanYi Micro Hei, WenQuanYi Zen Hei, Droid Sans Fallback";
+const SANS_HAN: &str = if cfg!(target_os = "macos") {
+    "PingFang SC"
+} else {
+    "Microsoft YaHei UI, Noto Sans CJK SC, Noto Sans SC, Source Han Sans SC, WenQuanYi Micro Hei, WenQuanYi Zen Hei, Droid Sans Fallback"
+};
 
 /// 系统里没有楷体时，用自己带的。朱批要一眼看出是手写的批注，不能变成黑体。
 pub fn bring_brush<S>(tx: &mut Tx, _: &mut S) {
@@ -505,6 +510,10 @@ fn bar(s: &Slip) -> El {
 
 /// 墨条：整个软件里唯一的操作台，纸条下面和设置窗口里是同一条。
 pub fn ink_bar(lead: El) -> El {
+    // 苹果的规矩：玻璃只给控件，内容不透明。玻璃会顶掉墨条自己的底色，而它在浅色桌面上是浅的，所以里面再铺一层墨，白字才看得清。
+    // 没有玻璃时（比如用户开了“减少透明度”）用回墨条自己的底色。
+    let glass = cfg!(target_os = "macos");
+    let tint = || el().absolute(0.0, 0.0).w_full().h_full().radius(BAR / 2.0).fill(Color::srgb(0x14191C).alpha(0.78));
     let bar = row()
         .key("bar")
         .hit()
@@ -519,9 +528,9 @@ pub fn ink_bar(lead: El) -> El {
         .fill(Color::srgb(0x14191C))
         .border(1.0, Color::srgb(0x445057))
         .shadow(8.0, 20.0, Color::BLACK.alpha(0.28))
+        .children(glass.then(tint))
         .child(lead);
-    // 苹果的规矩：玻璃只给控件，内容不透明。带一层墨色，白字在什么背景上都看得清。系统开了“减少透明度”，它自己会变回实色。
-    if cfg!(target_os = "macos") { bar.fill(Color::srgb(0x14191C).alpha(0.62)).system_material(SystemMaterial::Glass) } else { bar }
+    if glass { bar.system_material(SystemMaterial::Glass) } else { bar }
 }
 
 /// 打开网页，或者系统设置里的某一页。

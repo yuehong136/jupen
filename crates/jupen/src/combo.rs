@@ -17,10 +17,10 @@ pub struct Combo {
 const SPACE: u16 = 0x20;
 /// F1 的前一个。
 const F0: u16 = 0x6F;
-/// 三个修饰键在键盘上印的是什么。
-const CTRL: &str = if cfg!(target_os = "macos") { "⌃" } else { "Ctrl" };
-const ALT: &str = if cfg!(target_os = "macos") { "⌥" } else { "Alt" };
-const SHIFT: &str = if cfg!(target_os = "macos") { "⇧" } else { "Shift" };
+/// 三个修饰键在键盘上印的是什么。Mac 上写成“⌥E”，中间不空格。
+const CTRL: &str = if cfg!(target_os = "macos") { "⌃" } else { "Ctrl " };
+const ALT: &str = if cfg!(target_os = "macos") { "⌥" } else { "Alt " };
+const SHIFT: &str = if cfg!(target_os = "macos") { "⇧" } else { "Shift " };
 
 impl Combo {
     pub const ALT_E: Self = Self { ctrl: false, alt: true, shift: false, key: b'E' as u16 };
@@ -96,7 +96,7 @@ impl Combo {
 impl fmt::Display for Combo {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         for (_, name) in [(self.ctrl, CTRL), (self.alt, ALT), (self.shift, SHIFT)].into_iter().filter(|(on, _)| *on) {
-            write!(f, "{name} ")?;
+            f.write_str(name)?;
         }
         match self.key {
             SPACE => f.write_str(t!("key.space")),
@@ -111,11 +111,12 @@ impl FromStr for Combo {
 
     fn from_str(text: &str) -> Result<Self, Self::Err> {
         let mut combo = Self { ctrl: false, alt: false, shift: false, key: 0 };
+        let text = text.replace('⌃', "ctrl ").replace('⌥', "alt ").replace('⇧', "shift ");
         for part in text.split_whitespace() {
             match part.to_ascii_lowercase().as_str() {
-                "ctrl" | "⌃" => combo.ctrl = true,
-                "alt" | "⌥" => combo.alt = true,
-                "shift" | "⇧" => combo.shift = true,
+                "ctrl" => combo.ctrl = true,
+                "alt" => combo.alt = true,
+                "shift" => combo.shift = true,
                 "空格" | "space" => combo.key = SPACE,
                 key if key.len() == 1 && key.as_bytes()[0].is_ascii_alphanumeric() => {
                     combo.key = key.to_ascii_uppercase().as_bytes()[0].into()
@@ -136,28 +137,31 @@ mod tests {
 
     use super::*;
 
-    // 写法是 Windows 和 Linux 的；Mac 上印的是符号。
-    #[cfg(not(target_os = "macos"))]
     #[test]
     fn it_reads_back_what_it_writes() {
-        for name in ["Alt E", "Ctrl Shift 空格", "Ctrl Alt Shift 7", "F9", "Shift F12"] {
+        let names = ["Alt E", "Ctrl Shift 空格", "Ctrl Alt Shift 7", "F9", "Shift F12"];
+        for (name, on_mac) in names.into_iter().zip(["⌥E", "⌃⇧空格", "⌃⌥⇧7", "F9", "⇧F12"]) {
             let combo = name.parse::<Combo>().unwrap();
-            assert_eq!(combo.to_string(), name);
+            assert_eq!(combo.to_string(), if cfg!(target_os = "macos") { on_mac } else { name });
+            assert_eq!(on_mac.parse(), Ok(combo), "两种写法都认");
             #[cfg(windows)]
             assert_eq!(Combo::unpack(combo.pack()), combo);
         }
         assert_eq!("Alt E".parse(), Ok(Combo::ALT_E));
-        for bad in ["", "Alt", "E", "Shift E", "Ctrl C", "Alt F4", "Alt 空格", "Alt 中", "F99"] {
+        let taken: &[&str] = if cfg!(target_os = "macos") { &[] } else { &["Alt F4", "Alt 空格"] };
+        for bad in ["", "Alt", "E", "Shift E", "Ctrl C", "Alt 中", "F99"].iter().chain(taken) {
             assert!(bad.parse::<Combo>().is_err(), "{bad} 不该收");
         }
     }
 
     #[test]
     fn what_is_pressed_is_what_is_kept() {
+        // 在 Mac 上 Ctrl 和 ⌘ 是两个键，在别处 Rune 把它们算成一个。
+        let cmd = |ctrl| ctrl && !cfg!(target_os = "macos");
         let press =
-            |key, ctrl, alt, shift| Combo::pressed(&KeyEvent { key, mods: Mods { ctrl, cmd: ctrl, alt, shift, ..Mods::default() } });
+            |key, ctrl, alt, shift| Combo::pressed(&KeyEvent { key, mods: Mods { ctrl, cmd: cmd(ctrl), alt, shift, ..Mods::default() } });
         assert_eq!(press(Key::Text("e".into()), false, true, false), Ok(Combo::ALT_E));
-        assert_eq!(press(Key::Command('w'), true, false, true).unwrap().to_string(), "Ctrl Shift W");
+        assert_eq!(press(Key::Command('w'), true, false, true), "Ctrl Shift W".parse());
         assert_eq!(press(Key::Function(9), false, false, false).unwrap().to_string(), "F9");
         assert!(press(Key::Command('c'), true, false, false).is_err());
         assert!(press(Key::Left, false, true, false).is_err());

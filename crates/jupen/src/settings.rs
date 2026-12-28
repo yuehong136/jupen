@@ -463,7 +463,7 @@ pub fn view(s: &Settings, cx: &mut Cx<Settings>) -> El {
     cx.press_on_return();
     // 系统给了云母，就让桌面的颜色透上来。
     let ground = if cx.window_backdrop() == WindowBackdrop::None { ink.desk } else { Color::TRANSPARENT };
-    let page = col().w_full().h_full().fill(ground).child(titlebar(&ink));
+    let page = col().w_full().h_full().fill(ground).child(titlebar(cx.titlebar_inset(), &ink));
     if let Some(stage) = s.first {
         return page.child(first::view(s, stage, &ink)).children(s.moving.then(|| risen(who::view(s))));
     }
@@ -492,12 +492,13 @@ pub fn view(s: &Settings, cx: &mut Cx<Settings>) -> El {
     .children(s.editing.as_ref().map(|editing| risen(prompts::view(editing))))
 }
 
-fn titlebar(ink: &Ink) -> El {
+/// `lights`：Mac 窗口左上角那三个按钮占到哪里。别的系统上是 0。
+fn titlebar(lights: f32, ink: &Ink) -> El {
     row()
         .key("titlebar")
         .w_full()
         .h(TITLEBAR)
-        .pl(16.0)
+        .pl(16_f32.max(lights + 10.0))
         .gap(8.0)
         .items_center()
         .window_drag()
