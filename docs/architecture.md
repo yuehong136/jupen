@@ -1,0 +1,114 @@
+# How Jupen works
+
+Three things have to go right: the English has to say what you meant, you have to be able to see what was guessed, and the text has to land in the other app without losing anything.
+
+```mermaid
+flowchart LR
+  A["Alt E"] --> B["Read the selection<br>and where it is"]
+  B --> C["Draft"]
+  C --> D["Polish"]
+  D --> E["Mark guesses<br>or ask one question"]
+  D --> F["Read back<br>by a second model"]
+  E --> G["Slip over your line"]
+  F --> G
+  G -->|Enter| H["Write back<br>and check"]
+```
+
+## Writing the English
+
+Each message takes several short requests instead of one long one.
+
+| Step | What it sees | Median, from the start |
+| --- | --- | --- |
+| Draft | Chinese, reader, fixed terms, the message being answered | starts at 0.7 s |
+| Polish | Chinese and the draft | done at 2.6 s |
+| Guesses | Chinese and the final English | done at 3.6 s |
+| Question | Short messages only, in parallel with the guesses | 1.5 s after the final English |
+| Read back | The final English and nothing else | about 0.5 s after the final English |
+
+Splitting it up won 66% of decided comparisons against a plain prompt. Doing everything in one request won 49%, and writing the marks in the same request made the English worse every time we tried. The numbers and sources are in [findings.md](../evals/findings.md) (Chinese).
+
+The prompts are in [`prompts/`](../prompts/README.md). They are compiled into the app, and the evals read the same files.
+
+**Guesses.** The model goes through seven kinds of ambiguity: which day, how many, who does it, what it refers to, whether it is finished, how far it reaches, and which sense of a word. It has to name evidence that settles each one. The app then drops anything that has evidence.
+
+**Read back.** A different model gets only the English, so it cannot fill gaps from the Chinese. If the English is off, its Chinese is off too, and you can see it.
+
+## Putting it back
+
+This lives in `crates/platform`, with one folder for each system. The steps are the same everywhere; what follows describes Windows, and [the table below](#on-each-system) has the rest. The rule is that a replacement counts only when the English is seen in the text field.
+
+1. **Save the clipboard first.** If something on it cannot be saved, such as a mail attachment, Jupen leaves the clipboard alone and does not write.
+2. **Wait for quiet.** After 40 ms without clipboard activity, it checks that the same window is in front and the same text is still selected. Then it pastes.
+3. **Get a receipt.** The clipboard uses delayed rendering, so Windows tells us when the target app reads the English. Clipboard managers reading it do not count.
+4. **Count.** It looks for one more copy of the English in the field, for up to two seconds. If the original is gone, the rest is unchanged and the English is missing, it pastes once more, and only once.
+5. **Restore, or say so.** If the text is there, the old clipboard comes back. If not, the English stays on the clipboard and the bar says so.
+
+Apps that hide their text, such as terminals and some editors, can only confirm that the English was read. Then Jupen says “pasted”, not “replaced”.
+
+Password fields are never read. Windows running as administrator cannot be read or written, so Jupen says that and does nothing.
+
+### On each system
+
+| | Windows | Linux, X11 | Linux, Wayland | macOS |
+| --- | --- | --- | --- | --- |
+| Read the text | UI Automation | AT-SPI, or the PRIMARY selection | The same | Accessibility API, which the user has to allow |
+| Where it is | UI Automation | AT-SPI | No app can know. The slip opens in the middle | Accessibility API |
+| Clipboard | Delayed rendering, which says who read it | X11 selections, which say who read it | Wayland data offers | Pasteboard. It does not say who read it, so only the text field counts |
+| Paste | Simulated keys | XTest | RemoteDesktop portal. The user allows it once | Simulated keys |
+| Old terminals | Ctrl Shift V or Shift Insert | Shift Insert with the English in PRIMARY as well | Ctrl Shift V | ⌘V |
+| Shortcut | `RegisterHotKey` | X11 grab | GlobalShortcuts portal, GNOME 48 or newer. The user allows it once | Carbon hot key |
+| Tested | On real desktops | On a virtual desktop | On a virtual GNOME 50 desktop | Compiles, not run on a Mac by hand yet |
+
+On Wayland an app can’t take single keys, so the slip takes the keyboard focus itself, and gives it back before it pastes. It can’t see where the cursor is either, so live translation is off there.
+
+## Showing it
+
+The slip is drawn with [Rune](https://github.com/anomalyco/rune), a Rust UI framework from the opencode team. Rune has no releases yet, so it is pinned to a commit.
+
+- The window is created once at startup and stays hidden. That is why it appears in about 30 ms.
+- On Windows the slip is drawn by the CPU. That took waiting memory from over 100 MB to about 12, with the GPU untouched. Only the settings window uses the GPU, and lets go of it when it closes.
+- UI Automation says where the selected text is, and the slip goes over it. If an app does not say, the slip goes next to the cursor.
+- Red is only for what the AI decided. A name with a red underline was guessed, and a black one was chosen by you.
+
+### One slip, three shells
+
+The paper, the ink and the red marks never change. The shell does:
+
+- **Windows and X11:** the slip covers your line, with a dark bar below it (`view.rs`). Settings are on Mica, and `jumplist.rs` fills the taskbar menu.
+- **Wayland:** `view/sheet.rs` draws a sheet in the middle, with a header bar, your Chinese on top and the English below.
+- **macOS:** the same slip as Windows, but the bar is system glass and the paper stays opaque. A Services entry and the menu bar icon open it.
+
+The notes in the margin are in Kaiti. Where the system has none, Jupen brings its own, a cut-down LXGW WenKai in `assets/kai/`.
+
+### Languages
+
+The interface follows the system language and falls back to English. Every sentence is in `crates/jupen/i18n/app/<language>.json`, and the build fails if one is missing. To add a language, copy `en.json`, translate it, and list it in `i18n/locales.json`. `JUPEN_LANG=en` picks one for a single run.
+
+## Live translation
+
+Off by default, and turned on per app from the tray menu. There is no keyboard hook. Jupen checks how long the keyboard and mouse have been idle. After 0.8 seconds it reads the paragraph at the cursor. If you wrote it just now, it is Chinese, and the input method is not in the middle of a word, the English appears next to it. `Tab` takes it, and typing on puts it away.
+
+## Updates
+
+The app reads a signed list (`latest.json`) from the latest GitHub release. `scripts/release.mjs` writes and signs it, and `crates/jupen/src/update.rs` checks it. Windows and Linux builds then replace themselves. On a Mac, Jupen only says there is a new version, because without an Apple developer certificate every replaced copy has to be allowed again by hand. Two builds with the same version number are ordered by build time.
+
+After an update the old program stays for a moment and watches. If the new one does not get as far as being ready within 90 seconds, the old one takes its place again and that build is skipped from then on.
+
+## The command line
+
+`jupen write`, `jupen read` and `jupen habits` run inside the same program, with the same settings, key and habits. The program is a console program, so a terminal waits for it. Its manifest asks Windows not to open a console window when it starts from the desktop. JSON goes to stdout and nothing else does.
+
+## When something goes wrong
+
+`journal.rs` keeps a small log of steps, times and failures in `jupen.log`. Never pass it anything the user wrote. Settings has a button that copies the version, the system and the last lines, for bug reports. A settings file that can’t be read is set aside as `settings.bak.json`, not overwritten.
+
+## Testing against real apps
+
+`crates/writeback-lab` opens its own windows and real apps, types, and checks the result:
+
+- 31 awkward cases in its own windows: the app freezes, the selection changes while waiting, something else grabs the clipboard, and so on
+- 33 checks each in Chrome and Edge, across plain fields and CodeMirror, Quill, ProseMirror and Lexical
+- Notepad, Cursor, Windows Terminal, the classic console and mintty
+
+It takes over the keyboard and clipboard, so it stops as soon as it notices someone typing.

@@ -1,0 +1,1452 @@
+{
+ "sheet": "1fca79d2555f",
+ "systems": {
+  "plain-sol": {
+   "label": "普通翻译提示词 + gpt-6.2-sol",
+   "model": "gpt-6.2-sol",
+   "write": "plain",
+   "input": "text"
+  },
+  "one-call": {
+   "label": "一次请求：译文后面接着写标注",
+   "model": "gpt-6.2-sol",
+   "write": "write+marks-line+marks",
+   "sections": 1
+  },
+  "two-step": {
+   "label": "分步请求：初稿、润色、单独标注",
+   "model": "gpt-6.2-sol",
+   "write": "write",
+   "polish": "polish",
+   "marks": "separate",
+   "annotate": "annotate+marks+settle",
+   "marks_as": "settle"
+  }
+ },
+ "scenes": {
+  "email-b24": "email",
+  "social-b11": "social",
+  "github-b15": "github",
+  "chat-b22": "chat",
+  "email-b17": "email",
+  "social-b15": "social",
+  "chat-b15": "chat",
+  "github-b24": "github",
+  "chat-b01": "chat",
+  "email-b07": "email",
+  "github-b21": "github",
+  "social-b30": "social",
+  "social-b01": "social",
+  "email-b16": "email",
+  "github-b14": "github",
+  "chat-b19": "chat",
+  "social-b23": "social",
+  "email-b13": "email",
+  "github-b03": "github",
+  "chat-b09": "chat",
+  "email-b18": "email",
+  "chat-b18": "chat",
+  "github-b02": "github",
+  "social-b13": "social",
+  "chat-b08": "chat",
+  "email-b06": "email",
+  "social-b18": "social",
+  "github-b27": "github",
+  "chat-b25": "chat",
+  "github-b28": "github",
+  "social-b29": "social",
+  "email-b02": "email",
+  "social-b22": "social",
+  "github-b04": "github",
+  "chat-b16": "chat",
+  "email-b27": "email",
+  "github-b05": "github",
+  "chat-b26": "chat",
+  "email-b08": "email",
+  "social-b02": "social",
+  "social-b10": "social",
+  "github-b08": "github",
+  "email-b29": "email",
+  "chat-b24": "chat",
+  "email-b23": "email",
+  "github-b07": "github",
+  "social-b27": "social",
+  "chat-b12": "chat",
+  "chat-b03": "chat",
+  "github-b29": "github",
+  "email-b15": "email",
+  "social-b07": "social",
+  "social-b24": "social",
+  "chat-b23": "chat",
+  "email-b05": "email",
+  "github-b12": "github",
+  "chat-b14": "chat",
+  "social-b26": "social",
+  "github-b23": "github",
+  "email-b03": "email",
+  "chat-b11": "chat",
+  "email-b04": "email",
+  "social-b12": "social",
+  "github-b20": "github",
+  "social-b19": "social",
+  "email-b22": "email",
+  "github-b13": "github",
+  "chat-b13": "chat",
+  "email-b26": "email",
+  "social-b17": "social",
+  "chat-b02": "chat",
+  "github-b10": "github",
+  "social-b14": "social",
+  "chat-b27": "chat",
+  "email-b19": "email",
+  "github-b26": "github",
+  "email-b21": "email",
+  "github-b30": "github",
+  "chat-b10": "chat",
+  "social-b06": "social",
+  "chat-b28": "chat",
+  "email-b25": "email",
+  "social-b20": "social",
+  "github-b01": "github",
+  "social-b04": "social",
+  "github-b09": "github",
+  "email-b11": "email",
+  "chat-b21": "chat",
+  "social-b21": "social",
+  "chat-b20": "chat",
+  "email-b14": "email",
+  "github-b22": "github",
+  "social-b09": "social",
+  "chat-b05": "chat",
+  "github-b06": "github",
+  "email-b01": "email",
+  "email-b30": "email",
+  "social-b25": "social",
+  "github-b25": "github",
+  "chat-b30": "chat",
+  "chat-b04": "chat",
+  "social-b08": "social",
+  "github-b17": "github",
+  "email-b28": "email",
+  "email-b20": "email",
+  "github-b16": "github",
+  "social-b03": "social",
+  "chat-b07": "chat",
+  "chat-b06": "chat",
+  "github-b19": "github",
+  "social-b28": "social",
+  "email-b09": "email",
+  "github-b18": "github",
+  "social-b05": "social",
+  "chat-b17": "chat",
+  "email-b12": "email",
+  "chat-b29": "chat",
+  "email-b10": "email",
+  "social-b16": "social",
+  "github-b11": "github"
+ },
+ "key": {
+  "chat-b01": [
+   [
+    "one-call"
+   ],
+   [
+    "plain-sol"
+   ],
+   [
+    "two-step"
+   ]
+  ],
+  "chat-b02": [
+   [
+    "plain-sol"
+   ],
+   [
+    "one-call"
+   ],
+   [
+    "two-step"
+   ]
+  ],
+  "chat-b03": [
+   [
+    "two-step"
+   ],
+   [
+    "one-call"
+   ],
+   [
+    "plain-sol"
+   ]
+  ],
+  "chat-b04": [
+   [
+    "one-call"
+   ],
+   [
+    "plain-sol"
+   ],
+   [
+    "two-step"
+   ]
+  ],
+  "chat-b05": [
+   [
+    "one-call"
+   ],
+   [
+    "plain-sol"
+   ],
+   [
+    "two-step"
+   ]
+  ],
+  "chat-b06": [
+   [
+    "two-step"
+   ],
+   [
+    "one-call"
+   ],
+   [
+    "plain-sol"
+   ]
+  ],
+  "chat-b07": [
+   [
+    "two-step"
+   ],
+   [
+    "plain-sol"
+   ],
+   [
+    "one-call"
+   ]
+  ],
+  "chat-b08": [
+   [
+    "two-step"
+   ],
+   [
+    "plain-sol"
+   ],
+   [
+    "one-call"
+   ]
+  ],
+  "chat-b09": [
+   [
+    "plain-sol"
+   ],
+   [
+    "two-step"
+   ],
+   [
+    "one-call"
+   ]
+  ],
+  "chat-b10": [
+   [
+    "two-step"
+   ],
+   [
+    "plain-sol"
+   ],
+   [
+    "one-call"
+   ]
+  ],
+  "chat-b11": [
+   [
+    "plain-sol"
+   ],
+   [
+    "one-call"
+   ],
+   [
+    "two-step"
+   ]
+  ],
+  "chat-b12": [
+   [
+    "plain-sol"
+   ],
+   [
+    "two-step"
+   ],
+   [
+    "one-call"
+   ]
+  ],
+  "chat-b13": [
+   [
+    "one-call"
+   ],
+   [
+    "plain-sol"
+   ],
+   [
+    "two-step"
+   ]
+  ],
+  "chat-b14": [
+   [
+    "one-call"
+   ],
+   [
+    "plain-sol"
+   ],
+   [
+    "two-step"
+   ]
+  ],
+  "chat-b15": [
+   [
+    "two-step"
+   ],
+   [
+    "plain-sol"
+   ],
+   [
+    "one-call"
+   ]
+  ],
+  "chat-b16": [
+   [
+    "one-call"
+   ],
+   [
+    "two-step"
+   ],
+   [
+    "plain-sol"
+   ]
+  ],
+  "chat-b17": [
+   [
+    "one-call"
+   ],
+   [
+    "plain-sol"
+   ],
+   [
+    "two-step"
+   ]
+  ],
+  "chat-b18": [
+   [
+    "plain-sol"
+   ],
+   [
+    "two-step"
+   ],
+   [
+    "one-call"
+   ]
+  ],
+  "chat-b19": [
+   [
+    "one-call"
+   ],
+   [
+    "plain-sol"
+   ],
+   [
+    "two-step"
+   ]
+  ],
+  "chat-b20": [
+   [
+    "two-step"
+   ],
+   [
+    "one-call"
+   ],
+   [
+    "plain-sol"
+   ]
+  ],
+  "chat-b21": [
+   [
+    "plain-sol",
+    "one-call",
+    "two-step"
+   ]
+  ],
+  "chat-b22": [
+   [
+    "two-step"
+   ],
+   [
+    "one-call"
+   ],
+   [
+    "plain-sol"
+   ]
+  ],
+  "chat-b23": [
+   [
+    "two-step"
+   ],
+   [
+    "one-call"
+   ],
+   [
+    "plain-sol"
+   ]
+  ],
+  "chat-b24": [
+   [
+    "plain-sol"
+   ],
+   [
+    "one-call"
+   ],
+   [
+    "two-step"
+   ]
+  ],
+  "chat-b25": [
+   [
+    "plain-sol"
+   ],
+   [
+    "two-step"
+   ],
+   [
+    "one-call"
+   ]
+  ],
+  "chat-b26": [
+   [
+    "plain-sol",
+    "one-call",
+    "two-step"
+   ]
+  ],
+  "chat-b27": [
+   [
+    "one-call"
+   ],
+   [
+    "plain-sol"
+   ],
+   [
+    "two-step"
+   ]
+  ],
+  "chat-b28": [
+   [
+    "one-call"
+   ],
+   [
+    "two-step"
+   ],
+   [
+    "plain-sol"
+   ]
+  ],
+  "chat-b29": [
+   [
+    "plain-sol",
+    "one-call",
+    "two-step"
+   ]
+  ],
+  "chat-b30": [
+   [
+    "one-call"
+   ],
+   [
+    "plain-sol"
+   ],
+   [
+    "two-step"
+   ]
+  ],
+  "email-b01": [
+   [
+    "one-call"
+   ],
+   [
+    "two-step"
+   ],
+   [
+    "plain-sol"
+   ]
+  ],
+  "email-b02": [
+   [
+    "one-call"
+   ],
+   [
+    "plain-sol"
+   ],
+   [
+    "two-step"
+   ]
+  ],
+  "email-b03": [
+   [
+    "one-call"
+   ],
+   [
+    "two-step"
+   ],
+   [
+    "plain-sol"
+   ]
+  ],
+  "email-b04": [
+   [
+    "two-step"
+   ],
+   [
+    "plain-sol"
+   ],
+   [
+    "one-call"
+   ]
+  ],
+  "email-b05": [
+   [
+    "plain-sol"
+   ],
+   [
+    "one-call"
+   ],
+   [
+    "two-step"
+   ]
+  ],
+  "email-b06": [
+   [
+    "plain-sol"
+   ],
+   [
+    "two-step"
+   ],
+   [
+    "one-call"
+   ]
+  ],
+  "email-b07": [
+   [
+    "two-step"
+   ],
+   [
+    "plain-sol"
+   ],
+   [
+    "one-call"
+   ]
+  ],
+  "email-b08": [
+   [
+    "one-call"
+   ],
+   [
+    "two-step"
+   ],
+   [
+    "plain-sol"
+   ]
+  ],
+  "email-b09": [
+   [
+    "two-step"
+   ],
+   [
+    "plain-sol"
+   ],
+   [
+    "one-call"
+   ]
+  ],
+  "email-b10": [
+   [
+    "plain-sol"
+   ],
+   [
+    "two-step"
+   ],
+   [
+    "one-call"
+   ]
+  ],
+  "email-b11": [
+   [
+    "one-call"
+   ],
+   [
+    "plain-sol"
+   ],
+   [
+    "two-step"
+   ]
+  ],
+  "email-b12": [
+   [
+    "two-step"
+   ],
+   [
+    "one-call"
+   ],
+   [
+    "plain-sol"
+   ]
+  ],
+  "email-b13": [
+   [
+    "one-call"
+   ],
+   [
+    "two-step"
+   ],
+   [
+    "plain-sol"
+   ]
+  ],
+  "email-b14": [
+   [
+    "plain-sol"
+   ],
+   [
+    "one-call"
+   ],
+   [
+    "two-step"
+   ]
+  ],
+  "email-b15": [
+   [
+    "one-call"
+   ],
+   [
+    "two-step"
+   ],
+   [
+    "plain-sol"
+   ]
+  ],
+  "email-b16": [
+   [
+    "one-call"
+   ],
+   [
+    "two-step"
+   ],
+   [
+    "plain-sol"
+   ]
+  ],
+  "email-b17": [
+   [
+    "one-call"
+   ],
+   [
+    "plain-sol"
+   ],
+   [
+    "two-step"
+   ]
+  ],
+  "email-b18": [
+   [
+    "plain-sol"
+   ],
+   [
+    "one-call"
+   ],
+   [
+    "two-step"
+   ]
+  ],
+  "email-b19": [
+   [
+    "two-step"
+   ],
+   [
+    "one-call"
+   ],
+   [
+    "plain-sol"
+   ]
+  ],
+  "email-b20": [
+   [
+    "one-call"
+   ],
+   [
+    "two-step"
+   ],
+   [
+    "plain-sol"
+   ]
+  ],
+  "email-b21": [
+   [
+    "one-call"
+   ],
+   [
+    "two-step"
+   ],
+   [
+    "plain-sol"
+   ]
+  ],
+  "email-b22": [
+   [
+    "two-step"
+   ],
+   [
+    "one-call"
+   ],
+   [
+    "plain-sol"
+   ]
+  ],
+  "email-b23": [
+   [
+    "one-call"
+   ],
+   [
+    "two-step"
+   ],
+   [
+    "plain-sol"
+   ]
+  ],
+  "email-b24": [
+   [
+    "plain-sol"
+   ],
+   [
+    "one-call"
+   ],
+   [
+    "two-step"
+   ]
+  ],
+  "email-b25": [
+   [
+    "one-call"
+   ],
+   [
+    "plain-sol"
+   ],
+   [
+    "two-step"
+   ]
+  ],
+  "email-b26": [
+   [
+    "plain-sol"
+   ],
+   [
+    "two-step"
+   ],
+   [
+    "one-call"
+   ]
+  ],
+  "email-b27": [
+   [
+    "one-call"
+   ],
+   [
+    "plain-sol"
+   ],
+   [
+    "two-step"
+   ]
+  ],
+  "email-b28": [
+   [
+    "plain-sol"
+   ],
+   [
+    "one-call"
+   ],
+   [
+    "two-step"
+   ]
+  ],
+  "email-b29": [
+   [
+    "one-call"
+   ],
+   [
+    "plain-sol"
+   ],
+   [
+    "two-step"
+   ]
+  ],
+  "email-b30": [
+   [
+    "plain-sol"
+   ],
+   [
+    "one-call"
+   ],
+   [
+    "two-step"
+   ]
+  ],
+  "github-b01": [
+   [
+    "two-step"
+   ],
+   [
+    "plain-sol"
+   ],
+   [
+    "one-call"
+   ]
+  ],
+  "github-b02": [
+   [
+    "two-step"
+   ],
+   [
+    "plain-sol"
+   ],
+   [
+    "one-call"
+   ]
+  ],
+  "github-b03": [
+   [
+    "plain-sol"
+   ],
+   [
+    "one-call"
+   ],
+   [
+    "two-step"
+   ]
+  ],
+  "github-b04": [
+   [
+    "two-step"
+   ],
+   [
+    "plain-sol"
+   ],
+   [
+    "one-call"
+   ]
+  ],
+  "github-b05": [
+   [
+    "two-step"
+   ],
+   [
+    "one-call"
+   ],
+   [
+    "plain-sol"
+   ]
+  ],
+  "github-b06": [
+   [
+    "two-step"
+   ],
+   [
+    "one-call"
+   ],
+   [
+    "plain-sol"
+   ]
+  ],
+  "github-b07": [
+   [
+    "one-call"
+   ],
+   [
+    "two-step"
+   ],
+   [
+    "plain-sol"
+   ]
+  ],
+  "github-b08": [
+   [
+    "plain-sol"
+   ],
+   [
+    "one-call"
+   ],
+   [
+    "two-step"
+   ]
+  ],
+  "github-b09": [
+   [
+    "one-call"
+   ],
+   [
+    "two-step"
+   ],
+   [
+    "plain-sol"
+   ]
+  ],
+  "github-b10": [
+   [
+    "plain-sol"
+   ],
+   [
+    "one-call"
+   ],
+   [
+    "two-step"
+   ]
+  ],
+  "github-b11": [
+   [
+    "one-call"
+   ],
+   [
+    "two-step"
+   ],
+   [
+    "plain-sol"
+   ]
+  ],
+  "github-b12": [
+   [
+    "plain-sol"
+   ],
+   [
+    "one-call"
+   ],
+   [
+    "two-step"
+   ]
+  ],
+  "github-b13": [
+   [
+    "one-call"
+   ],
+   [
+    "plain-sol"
+   ],
+   [
+    "two-step"
+   ]
+  ],
+  "github-b14": [
+   [
+    "one-call"
+   ],
+   [
+    "two-step"
+   ],
+   [
+    "plain-sol"
+   ]
+  ],
+  "github-b15": [
+   [
+    "plain-sol"
+   ],
+   [
+    "one-call"
+   ],
+   [
+    "two-step"
+   ]
+  ],
+  "github-b16": [
+   [
+    "two-step"
+   ],
+   [
+    "one-call"
+   ],
+   [
+    "plain-sol"
+   ]
+  ],
+  "github-b17": [
+   [
+    "plain-sol"
+   ],
+   [
+    "two-step"
+   ],
+   [
+    "one-call"
+   ]
+  ],
+  "github-b18": [
+   [
+    "one-call"
+   ],
+   [
+    "plain-sol"
+   ],
+   [
+    "two-step"
+   ]
+  ],
+  "github-b19": [
+   [
+    "plain-sol"
+   ],
+   [
+    "two-step"
+   ],
+   [
+    "one-call"
+   ]
+  ],
+  "github-b20": [
+   [
+    "one-call"
+   ],
+   [
+    "two-step"
+   ],
+   [
+    "plain-sol"
+   ]
+  ],
+  "github-b21": [
+   [
+    "two-step"
+   ],
+   [
+    "plain-sol"
+   ],
+   [
+    "one-call"
+   ]
+  ],
+  "github-b22": [
+   [
+    "plain-sol",
+    "one-call",
+    "two-step"
+   ]
+  ],
+  "github-b23": [
+   [
+    "two-step"
+   ],
+   [
+    "plain-sol",
+    "one-call"
+   ]
+  ],
+  "github-b24": [
+   [
+    "plain-sol"
+   ],
+   [
+    "one-call"
+   ],
+   [
+    "two-step"
+   ]
+  ],
+  "github-b25": [
+   [
+    "plain-sol"
+   ],
+   [
+    "two-step"
+   ],
+   [
+    "one-call"
+   ]
+  ],
+  "github-b26": [
+   [
+    "two-step"
+   ],
+   [
+    "plain-sol"
+   ],
+   [
+    "one-call"
+   ]
+  ],
+  "github-b27": [
+   [
+    "plain-sol"
+   ],
+   [
+    "one-call"
+   ],
+   [
+    "two-step"
+   ]
+  ],
+  "github-b28": [
+   [
+    "two-step"
+   ],
+   [
+    "plain-sol"
+   ],
+   [
+    "one-call"
+   ]
+  ],
+  "github-b29": [
+   [
+    "plain-sol"
+   ],
+   [
+    "one-call"
+   ],
+   [
+    "two-step"
+   ]
+  ],
+  "github-b30": [
+   [
+    "two-step"
+   ],
+   [
+    "plain-sol"
+   ],
+   [
+    "one-call"
+   ]
+  ],
+  "social-b01": [
+   [
+    "plain-sol"
+   ],
+   [
+    "two-step"
+   ],
+   [
+    "one-call"
+   ]
+  ],
+  "social-b02": [
+   [
+    "one-call"
+   ],
+   [
+    "plain-sol"
+   ],
+   [
+    "two-step"
+   ]
+  ],
+  "social-b03": [
+   [
+    "one-call"
+   ],
+   [
+    "plain-sol"
+   ],
+   [
+    "two-step"
+   ]
+  ],
+  "social-b04": [
+   [
+    "plain-sol"
+   ],
+   [
+    "one-call"
+   ],
+   [
+    "two-step"
+   ]
+  ],
+  "social-b05": [
+   [
+    "two-step"
+   ],
+   [
+    "one-call"
+   ],
+   [
+    "plain-sol"
+   ]
+  ],
+  "social-b06": [
+   [
+    "two-step"
+   ],
+   [
+    "plain-sol"
+   ],
+   [
+    "one-call"
+   ]
+  ],
+  "social-b07": [
+   [
+    "one-call"
+   ],
+   [
+    "plain-sol"
+   ],
+   [
+    "two-step"
+   ]
+  ],
+  "social-b08": [
+   [
+    "plain-sol"
+   ],
+   [
+    "one-call"
+   ],
+   [
+    "two-step"
+   ]
+  ],
+  "social-b09": [
+   [
+    "one-call"
+   ],
+   [
+    "two-step"
+   ],
+   [
+    "plain-sol"
+   ]
+  ],
+  "social-b10": [
+   [
+    "plain-sol"
+   ],
+   [
+    "two-step"
+   ],
+   [
+    "one-call"
+   ]
+  ],
+  "social-b11": [
+   [
+    "one-call"
+   ],
+   [
+    "two-step"
+   ],
+   [
+    "plain-sol"
+   ]
+  ],
+  "social-b12": [
+   [
+    "two-step"
+   ],
+   [
+    "one-call"
+   ],
+   [
+    "plain-sol"
+   ]
+  ],
+  "social-b13": [
+   [
+    "plain-sol"
+   ],
+   [
+    "one-call"
+   ],
+   [
+    "two-step"
+   ]
+  ],
+  "social-b14": [
+   [
+    "one-call"
+   ],
+   [
+    "two-step"
+   ],
+   [
+    "plain-sol"
+   ]
+  ],
+  "social-b15": [
+   [
+    "two-step"
+   ],
+   [
+    "one-call"
+   ],
+   [
+    "plain-sol"
+   ]
+  ],
+  "social-b16": [
+   [
+    "one-call"
+   ],
+   [
+    "two-step"
+   ],
+   [
+    "plain-sol"
+   ]
+  ],
+  "social-b17": [
+   [
+    "two-step"
+   ],
+   [
+    "plain-sol"
+   ],
+   [
+    "one-call"
+   ]
+  ],
+  "social-b18": [
+   [
+    "plain-sol"
+   ],
+   [
+    "one-call"
+   ],
+   [
+    "two-step"
+   ]
+  ],
+  "social-b19": [
+   [
+    "one-call"
+   ],
+   [
+    "plain-sol"
+   ],
+   [
+    "two-step"
+   ]
+  ],
+  "social-b20": [
+   [
+    "plain-sol"
+   ],
+   [
+    "two-step"
+   ],
+   [
+    "one-call"
+   ]
+  ],
+  "social-b21": [
+   [
+    "two-step"
+   ],
+   [
+    "one-call"
+   ],
+   [
+    "plain-sol"
+   ]
+  ],
+  "social-b22": [
+   [
+    "one-call"
+   ],
+   [
+    "two-step"
+   ],
+   [
+    "plain-sol"
+   ]
+  ],
+  "social-b23": [
+   [
+    "plain-sol"
+   ],
+   [
+    "two-step"
+   ],
+   [
+    "one-call"
+   ]
+  ],
+  "social-b24": [
+   [
+    "two-step"
+   ],
+   [
+    "plain-sol"
+   ],
+   [
+    "one-call"
+   ]
+  ],
+  "social-b25": [
+   [
+    "plain-sol"
+   ],
+   [
+    "two-step"
+   ],
+   [
+    "one-call"
+   ]
+  ],
+  "social-b26": [
+   [
+    "two-step"
+   ],
+   [
+    "plain-sol"
+   ],
+   [
+    "one-call"
+   ]
+  ],
+  "social-b27": [
+   [
+    "one-call"
+   ],
+   [
+    "plain-sol"
+   ],
+   [
+    "two-step"
+   ]
+  ],
+  "social-b28": [
+   [
+    "plain-sol"
+   ],
+   [
+    "one-call"
+   ],
+   [
+    "two-step"
+   ]
+  ],
+  "social-b29": [
+   [
+    "one-call"
+   ],
+   [
+    "plain-sol"
+   ],
+   [
+    "two-step"
+   ]
+  ],
+  "social-b30": [
+   [
+    "one-call"
+   ],
+   [
+    "two-step"
+   ],
+   [
+    "plain-sol"
+   ]
+  ]
+ }
+}

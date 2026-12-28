@@ -1,0 +1,31 @@
+name: The English was wrong / 译错了
+description: A sentence it got wrong, or a guess it did not mark. 译错的句子，或者该标没标的地方。
+labels: [english]
+body:
+  - type: markdown
+    attributes:
+      value: Change names and anything private first. 请先把人名和隐私内容换掉。
+  - type: textarea
+    id: chinese
+    attributes:
+      label: The Chinese / 中文原文
+    validations:
+      required: true
+  - type: textarea
+    id: english
+    attributes:
+      label: What Jupen wrote / 它写的英文
+    validations:
+      required: true
+  - type: textarea
+    id: meant
+    attributes:
+      label: What you meant / 你的意思
+      description: In either language. Say who it was for, if that matters. 中英文都行，有必要的话写上是说给谁听的。
+    validations:
+      required: true
+  - type: input
+    id: model
+    attributes:
+      label: Model / 用的模型
+      placeholder: gpt-6.2-sol

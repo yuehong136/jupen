@@ -1,0 +1,1 @@
+The Chinese was dictated, not typed. Leave out filler sounds, repeated words and false starts. When the writer corrects themselves, keep only what they corrected it to and do not mention the slip. If a word makes no sense but one that sounds like it does, use that one.

@@ -1,0 +1,23 @@
+name: The text did not go back in / 没写进去
+description: An app where Jupen could not read or replace the text. 某个软件里读不到，或者写不回去。
+labels: [write-back]
+body:
+  - type: input
+    id: app
+    attributes:
+      label: App and version / 软件和版本
+    validations:
+      required: true
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened / 发生了什么
+      description: What you selected, what the black bar said, and what ended up in the text field. 选中了什么，黑条上写着什么，输入框里最后是什么。
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: jupen --version
+    validations:
+      required: true

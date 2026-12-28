@@ -1,0 +1,20 @@
+/target/
+/dist/
+/look/
+
+# 只在本机：内网发布、内部方案、调试时的评测结果
+/internal/
+
+# 新跑的评测结果先留在本机，要公开的再 git add -f
+/evals/results/*
+!/evals/results/m0/
+!/evals/results/m1/
+!/evals/results/m3-test/
+!/evals/results/m3-test-again/
+!/evals/results/m3-test-old/
+!/evals/results/r1/
+!/evals/results/r2/
+
+*.key
+*.pem
+.env*

@@ -1,0 +1,14 @@
+{
+  "v1": {
+    "同事": "A colleague, usually in chat. Brief and direct. Contractions are fine. No greetings or small talk.",
+    "客户": "A client. Complete, courteous sentences. Professional but not stiff.",
+    "开源社区": "An open source community: issues, pull requests, reviews. Plain and to the point. Keep technical terms.",
+    "公开发帖": "A public post or comment. Conversational, one idea per sentence."
+  },
+  "v2": {
+    "同事": "A coworker, in a work chat or email.",
+    "客户": "A client, in a message or email.",
+    "开源社区": "People on a GitHub project, in an issue, pull request or review.",
+    "公开发帖": "The public, in a social post, comment or product update."
+  }
+}

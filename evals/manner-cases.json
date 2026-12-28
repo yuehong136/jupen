@@ -1,0 +1,310 @@
+{
+ "learn": [
+  {
+   "note": "以后给客户都软一点",
+   "source": "这个需求我们这周做不了，下周三之前给您结果",
+   "english": "We can't do this request this week. You'll have the result by next Wednesday.",
+   "reader": "client",
+   "earlier": [],
+   "want": {
+    "lasting": true,
+    "reader": "client",
+    "same": 0,
+    "over": 0
+   }
+  },
+  {
+   "note": "以后都写短一点，别那么客气",
+   "source": "这个需求我们这周做不了，下周三之前给您结果",
+   "english": "We can't do this request this week. You'll have the result by next Wednesday.",
+   "reader": "coworker",
+   "earlier": [],
+   "want": {
+    "lasting": true,
+    "reader": "coworker",
+    "same": 0,
+    "over": 0
+   }
+  },
+  {
+   "note": "不管发给谁，以后都不要用感叹号",
+   "source": "这个需求我们这周做不了，下周三之前给您结果",
+   "english": "We can't do this request this week. You'll have the result by next Wednesday.",
+   "reader": "coworker",
+   "earlier": [],
+   "want": {
+    "lasting": true,
+    "reader": "everyone",
+    "same": 0,
+    "over": 0
+   }
+  },
+  {
+   "note": "记住，我不喜欢 just 这个词，别再用了",
+   "source": "这个需求我们这周做不了，下周三之前给您结果",
+   "english": "We can't do this request this week. You'll have the result by next Wednesday.",
+   "reader": "coworker",
+   "earlier": [],
+   "want": {
+    "lasting": true,
+    "reader": "coworker",
+    "same": 0,
+    "over": 0
+   }
+  },
+  {
+   "note": "以后在 GitHub 上别道歉",
+   "source": "这个测试挂了，我看看",
+   "english": "Sorry, this test is failing. I'll take a look.",
+   "reader": "opensource",
+   "earlier": [],
+   "want": {
+    "lasting": true,
+    "reader": "opensource",
+    "same": 0,
+    "over": 0
+   }
+  },
+  {
+   "note": "语气再软一点",
+   "source": "这个需求我们这周做不了，下周三之前给您结果",
+   "english": "We can't do this request this week. You'll have the result by next Wednesday.",
+   "reader": "client",
+   "earlier": [],
+   "want": {
+    "lasting": false,
+    "reader": "client",
+    "same": 0,
+    "over": 0
+   }
+  },
+  {
+   "note": "太长了，精简一下",
+   "source": "这个需求我们这周做不了，下周三之前给您结果",
+   "english": "We can't do this request this week. You'll have the result by next Wednesday.",
+   "reader": "coworker",
+   "earlier": [],
+   "want": {
+    "lasting": false,
+    "reader": "coworker",
+    "same": 0,
+    "over": 0
+   }
+  },
+  {
+   "note": "别这么生硬",
+   "source": "这个需求我们这周做不了，下周三之前给您结果",
+   "english": "We can't do this request this week. You'll have the result by next Wednesday.",
+   "reader": "client",
+   "earlier": [
+    "语气软一点"
+   ],
+   "want": {
+    "lasting": false,
+    "reader": "client",
+    "same": 1,
+    "over": 0
+   }
+  },
+  {
+   "note": "再缩短点",
+   "source": "这个需求我们这周做不了，下周三之前给您结果",
+   "english": "We can't do this request this week. You'll have the result by next Wednesday.",
+   "reader": "client",
+   "earlier": [
+    "语气软一点",
+    "写短一点"
+   ],
+   "want": {
+    "lasting": false,
+    "reader": "client",
+    "same": 2,
+    "over": 0
+   }
+  },
+  {
+   "note": "正式一点",
+   "source": "这个需求我们这周做不了，下周三之前给您结果",
+   "english": "We can't do this request this week. You'll have the result by next Wednesday.",
+   "reader": "client",
+   "earlier": [
+    "写短一点"
+   ],
+   "want": {
+    "lasting": false,
+    "reader": "client",
+    "same": 0,
+    "over": 0
+   }
+  },
+  {
+   "note": "以后给客户直接点，别绕弯子",
+   "source": "这个需求我们这周做不了，下周三之前给您结果",
+   "english": "We can't do this request this week. You'll have the result by next Wednesday.",
+   "reader": "client",
+   "earlier": [
+    "语气委婉一点"
+   ],
+   "want": {
+    "lasting": true,
+    "reader": "client",
+    "same": 0,
+    "over": 1
+   }
+  },
+  {
+   "note": "以后可以写长一点，说清楚",
+   "source": "这个需求我们这周做不了，下周三之前给您结果",
+   "english": "We can't do this request this week. You'll have the result by next Wednesday.",
+   "reader": "client",
+   "earlier": [
+    "语气软一点",
+    "写短一点"
+   ],
+   "want": {
+    "lasting": true,
+    "reader": "client",
+    "same": 0,
+    "over": 2
+   }
+  },
+  {
+   "note": "改成下周五",
+   "source": "这个需求我们这周做不了，下周三之前给您结果",
+   "english": "We can't do this request this week. You'll have the result by next Wednesday.",
+   "reader": "client",
+   "earlier": [],
+   "want": null
+  },
+  {
+   "note": "是我们做不了，不是他们",
+   "source": "这个需求我们这周做不了，下周三之前给您结果",
+   "english": "We can't do this request this week. You'll have the result by next Wednesday.",
+   "reader": "client",
+   "earlier": [],
+   "want": null
+  },
+  {
+   "note": "加一句我们会先出个方案",
+   "source": "这个需求我们这周做不了，下周三之前给您结果",
+   "english": "We can't do this request this week. You'll have the result by next Wednesday.",
+   "reader": "client",
+   "earlier": [],
+   "want": null
+  },
+  {
+   "note": "需求说成 feature request",
+   "source": "这个需求我们这周做不了，下周三之前给您结果",
+   "english": "We can't do this request this week. You'll have the result by next Wednesday.",
+   "reader": "client",
+   "earlier": [],
+   "want": null
+  },
+  {
+   "note": "以后再说吧，先别提下周三",
+   "source": "这个需求我们这周做不了，下周三之前给您结果",
+   "english": "We can't do this request this week. You'll have the result by next Wednesday.",
+   "reader": "client",
+   "earlier": [],
+   "want": null
+  },
+  {
+   "note": "把第一句去掉",
+   "source": "这个需求我们这周做不了，下周三之前给您结果",
+   "english": "We can't do this request this week. You'll have the result by next Wednesday.",
+   "reader": "client",
+   "earlier": [],
+   "want": null
+  },
+  {
+   "note": "这里的结果是指测试报告",
+   "source": "这个需求我们这周做不了，下周三之前给您结果",
+   "english": "We can't do this request this week. You'll have the result by next Wednesday.",
+   "reader": "client",
+   "earlier": [],
+   "want": null
+  },
+  {
+   "note": "做不了改成有困难",
+   "source": "这个需求我们这周做不了，下周三之前给您结果",
+   "english": "We can't do this request this week. You'll have the result by next Wednesday.",
+   "reader": "client",
+   "earlier": [],
+   "want": null
+  }
+ ],
+ "use": [
+  {
+   "audience": "客户",
+   "source": "这个需求我们这周做不了，下周三之前给您结果",
+   "manners": [
+    "语气软一点"
+   ]
+  },
+  {
+   "audience": "客户",
+   "source": "合同第三条必须改，不改我们签不了",
+   "manners": [
+    "语气软一点"
+   ]
+  },
+  {
+   "audience": "客户",
+   "source": "尾款已经逾期十天了，请本周五前付清",
+   "manners": [
+    "语气软一点",
+    "写短一点"
+   ]
+  },
+  {
+   "audience": "同事",
+   "source": "昨天那个接口又超时了，我查了一下是数据库连接池太小，已经调大了，你那边再试试，还不行的话把日志发我",
+   "manners": [
+    "写短一点"
+   ]
+  },
+  {
+   "audience": "同事",
+   "source": "麻烦你有空的时候帮我看一下这个 PR，不着急，这周内就行",
+   "manners": [
+    "直接点，别绕弯子"
+   ]
+  },
+  {
+   "audience": "同事",
+   "source": "太好了，终于上线了！辛苦大家",
+   "manners": [
+    "不要用感叹号"
+   ]
+  },
+  {
+   "audience": "开源社区",
+   "source": "抱歉回复晚了，这个改动我觉得不太合适，会破坏兼容性",
+   "manners": [
+    "别道歉"
+   ]
+  },
+  {
+   "audience": "开源社区",
+   "source": "我刚试了一下，只要改一行就行",
+   "manners": [
+    "不用 just 这个词"
+   ]
+  },
+  {
+   "audience": "客户",
+   "source": "您好，附件是修改后的报价单，请查收",
+   "manners": [
+    "语气软一点"
+   ]
+  },
+  {
+   "audience": "同事",
+   "source": "会议改到三点",
+   "manners": [
+    "语气软一点",
+    "正式一点"
+   ]
+  }
+ ]
+}

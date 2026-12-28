@@ -1,0 +1,31 @@
+[package]
+name = "platform"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+description = "取词、写回和剪贴板，不依赖任何界面框架"
+
+[target.'cfg(windows)'.dependencies]
+windows.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+block2 = "0.6.2"
+libc = "0.2.192"
+objc2 = "0.6.5"
+objc2-app-kit = "0.3.2"
+objc2-application-services = "0.3.2"
+objc2-audio-toolbox = "0.3.2"
+objc2-av-foundation = "0.3.2"
+objc2-core-audio-types = "0.3.2"
+objc2-core-foundation = "0.3.2"
+objc2-core-graphics = "0.3.2"
+objc2-foundation = "0.3.2"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+rune-dbus = { git = "https://github.com/anomalyco/rune", rev = "591bc516d500b169855c176a50eab40f38c11dec" }
+libc = "0.2.192"
+x11rb = { version = "0.13", features = ["xtest", "xfixes", "res", "screensaver"] }
+
+[lints]
+workspace = true

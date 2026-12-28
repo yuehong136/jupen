@@ -1,0 +1,1 @@
+After the final version, write another line containing only === and, below it, the judgments described next, as a JSON array on one line with no code fence: [] when there are none, otherwise [{"source":"","span":"","chosen":"","effect":"","alternatives":[{"meaning":"","replacement":""}]}]. The spans refer to the final version.

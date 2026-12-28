@@ -1,0 +1,1586 @@
+//! 设置窗口。设置就是一句话，点哪个词改哪个词；密钥一接上，笔当场写出第一句。
+//!
+//! 墨线是用户的选择，朱线是 AI 的猜测，两种线不混用。
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use rune::{
+    Align, AppHandle, Color, Cx, El, FileDialogOptions, FocusGroupAxis, HasPopup, Key, KeyEvent, LoginItemOptions, ScrollSpec, SecretInput,
+    Side, TextDecoration, TextEdit, TextStyle, Tx, WindowBackdrop, col, el, icon, login_item, row, text, text_input,
+};
+
+use crate::combo::Combo;
+use crate::habits::{self, Pair};
+#[cfg(windows)]
+use crate::leave;
+use crate::pen::{self, Pen, Trouble};
+use crate::reader::Reader;
+use crate::service::{OPENAI, Service};
+use crate::setup::{AUDIENCES, Choice, LANGUAGES, Setup};
+use crate::slip::{Phase, Press, Slip, Step, Task};
+use crate::update::{self, News, Release};
+use crate::view::{Ink, KEYCAP, NIB, SMALL, ink_of, written};
+use crate::wording::Wording;
+use crate::{brand, install, logo, vault};
+
+pub mod first;
+mod key;
+mod prompts;
+mod who;
+
+pub const SIZE: (f32, f32) = (640.0, 690.0);
+pub const TITLEBAR: f32 = 44.0;
+/// 设置页最多列这么多条固定译法。
+const MOST_TERMS: usize = 6;
+/// 左右留白。
+const MARGIN: f32 = 40.0;
+/// 等用户按新的快捷键，最多等这么久。等的时候旧的不管用，不能一直等。
+const RECORDING: Duration = Duration::from_secs(12);
+
+pub const SENTENCE: TextStyle = TextStyle { line_height: 46.0, tracking: -0.2, ..TextStyle::new(25.0, 500.0) };
+pub const FINE: TextStyle = TextStyle { line_height: 22.0, ..TextStyle::new(13.0, 400.0) };
+
+/// 改了什么，要告诉调度线程。
+pub enum Change {
+    Pen(Option<Arc<Pen>>),
+    Setup(Setup),
+    /// 改了提示词。
+    Wording(Wording),
+    /// 正在等用户按新的快捷键，或者不等了。
+    Recording(bool),
+    /// 想换成这个快捷键。
+    Hotkey(Combo),
+    /// 把这一家的密钥删掉。
+    DropKey(Service),
+    /// 这条固定译法不要了。
+    Forget(String),
+    /// 不再记着这条要求，给的是整条。
+    DropManner(String),
+    /// 不再记着这个人。
+    DropPerson(String),
+    /// 在这个软件里打开或关掉边打边译。
+    Live(Pair, bool),
+}
+
+/// 密钥走到哪一步了。
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Link {
+    /// 等用户粘贴。`refused`：刚贴的那把不对。
+    Typing {
+        refused: bool,
+    },
+    /// 几家的密钥长得一样，先问清楚是哪家的。空着就是全没认出来。
+    Whose(&'static [&'static str]),
+    /// 在浏览器里登录，等它回来。
+    Browser,
+    /// 正在验，同时写第一句。
+    Checking,
+    /// 密钥能用，还没选模型。
+    Model,
+    Good,
+    /// 能用，但没能存下来，重启后要重填。
+    Unsaved,
+    /// 问一句再删。
+    Forgetting,
+    Trouble(Trouble),
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Blank {
+    Language,
+    Audience,
+}
+
+impl Blank {
+    fn key(self) -> &'static str {
+        match self {
+            Self::Language => "language",
+            Self::Audience => "audience",
+        }
+    }
+
+    fn all(self) -> &'static [Choice] {
+        match self {
+            Self::Language => &LANGUAGES,
+            Self::Audience => &AUDIENCES,
+        }
+    }
+
+    fn of(self, setup: &mut Setup) -> &mut &'static Choice {
+        match self {
+            Self::Language => &mut setup.language,
+            Self::Audience => &mut setup.audience,
+        }
+    }
+}
+
+pub struct Settings {
+    setup: Setup,
+    pub link: Link,
+    /// 正在粘贴的密钥。取走以后，内存里的这份马上擦掉。
+    key: SecretInput,
+    /// 正要接的是哪家。验过了才写进设置。
+    aim: Service,
+    /// 正在验一把新的。
+    proving: bool,
+    /// 密钥对方认了，能用这么多个模型。
+    proof: Option<usize>,
+    /// 登录的网页，浏览器没弹出来可以再打开。
+    page: String,
+    /// 什么时候动的笔，和过了多久写出第一个字。
+    began: Option<Instant>,
+    pace: Option<Duration>,
+    /// 试写的那句中文。
+    line: TextEdit,
+    sample: Slip,
+    /// 纸上这句是真写出来的，不是示例。
+    real: bool,
+    /// 写完之后又改了设定。
+    stale: bool,
+    pen: Option<Arc<Pen>>,
+    open: Option<Blank>,
+    pub at_login: bool,
+    /// 装在哪个文件夹。没装过的是 `None`。
+    pub home: Option<PathBuf>,
+    /// 正在往别的文件夹搬。
+    relocating: bool,
+    /// 在系统里登记用的名字。
+    pub id: &'static str,
+    /// 记住的固定译法，和存它们的文件。
+    pub terms: Vec<Pair>,
+    /// 记住的要求：（整条，给用户看的话）。
+    pub manners: Vec<Pair>,
+    /// 说给过谁。
+    pub people: Vec<Reader>,
+    pub terms_file: Option<PathBuf>,
+    /// 在哪些软件里边打边译，和最近用过、还没打开的：（程序名，给人看的名字）。
+    pub live: Vec<Pair>,
+    pub nearby: Vec<Pair>,
+    /// 新版到哪一步了。
+    pub news: News,
+    /// 正在换上，马上就重新打开。
+    switching: bool,
+    /// 要用户知道的一件事，比如快捷键被占用了。
+    pub notice: Option<String>,
+    /// 从什么时候开始等用户按新的快捷键。
+    recording: Option<Instant>,
+    /// 正在换谁来写，和填的地址、模型。
+    moving: bool,
+    address: TextEdit,
+    model: TextEdit,
+    /// 哪家的清单，和里面的模型。
+    models: (&'static str, Vec<String>),
+    /// 用的提示词，和正在改的。
+    pub wording: Wording,
+    editing: Option<prompts::Editing>,
+    /// 填的哪里不对。
+    wrong: Option<&'static str>,
+    /// 第一次打开，走到哪一步了。
+    pub first: Option<first::Stage>,
+    /// 第几次试写，旧的写到一半就停。
+    turn: Arc<AtomicU64>,
+    /// 后台线程靠它把结果交回来。
+    pub me: Option<AppHandle<Settings>>,
+    tell: Box<dyn Fn(Change)>,
+}
+
+impl Settings {
+    pub fn new(setup: Setup, tell: impl Fn(Change) + 'static) -> Self {
+        Self {
+            setup,
+            link: Link::Typing { refused: false },
+            key: SecretInput::empty().single_line(),
+            aim: setup.service,
+            proving: false,
+            proof: None,
+            page: String::new(),
+            began: None,
+            pace: None,
+            line: TextEdit::new(pen::DEMO_SOURCE),
+            sample: example(),
+            real: false,
+            stale: false,
+            pen: None,
+            open: None,
+            at_login: false,
+            home: None,
+            relocating: false,
+            id: brand::ID,
+            terms: Vec::new(),
+            manners: Vec::new(),
+            people: Vec::new(),
+            terms_file: None,
+            live: Vec::new(),
+            nearby: Vec::new(),
+            news: News::default(),
+            switching: false,
+            notice: None,
+            recording: None,
+            moving: false,
+            address: TextEdit::new(""),
+            model: TextEdit::new(""),
+            models: Default::default(),
+            wording: Wording::default(),
+            editing: None,
+            wrong: None,
+            first: None,
+            turn: Arc::default(),
+            me: None,
+            tell: Box::new(tell),
+        }
+    }
+
+    /// 启动时从系统里读到的密钥。
+    pub fn found(&mut self, pen: Option<Arc<Pen>>) {
+        self.pen = pen;
+        self.link = self.settled();
+    }
+
+    /// 快捷键占上了哪个。换了就记下来。
+    pub fn bound(&mut self, got: Option<Combo>, notice: Option<String>) {
+        self.notice = notice;
+        if let Some(got) = got.filter(|got| *got != self.setup.hotkey) {
+            self.setup.hotkey = got;
+            (self.tell)(Change::Setup(self.setup));
+        }
+    }
+
+    fn record(&mut self, on: bool) {
+        if on == self.recording.is_some() {
+            return;
+        }
+        let began = on.then(Instant::now);
+        self.recording = began;
+        (self.tell)(Change::Recording(on));
+        if let (true, Some(me)) = (on, self.me.clone()) {
+            thread::spawn(move || {
+                thread::sleep(RECORDING);
+                me.update(move |s, _| {
+                    if s.recording == began {
+                        // 被别的软件占着的组合，按了也传不到这里来。
+                        s.notice = Some(t!("combo.silent").into());
+                        s.record(false);
+                    }
+                });
+            });
+        }
+    }
+
+    /// 等新的快捷键时，按什么都归它。
+    fn pressed(&mut self, event: &KeyEvent) -> bool {
+        if self.recording.is_none() {
+            return false;
+        }
+        match Combo::pressed(event) {
+            _ if event.key == Key::Escape => {
+                self.notice = None;
+                self.record(false);
+            }
+            Ok(combo) if combo == self.setup.hotkey => {
+                self.notice = None;
+                self.record(false);
+            }
+            Ok(combo) => {
+                (self.recording, self.notice) = (None, None);
+                (self.tell)(Change::Hotkey(combo));
+            }
+            Err(why) => self.notice = Some(why.into()),
+        }
+        true
+    }
+
+    /// 用现在的设定重写一遍。
+    fn again(&mut self) {
+        if let Some(pen) = self.pen.clone().filter(|_| self.link != Link::Checking) {
+            self.write(pen, None);
+        }
+    }
+
+    /// 试写一句。`fresh`：这个密钥还没存过，写出第一个字就说明能用，马上存。
+    fn write(&mut self, pen: Arc<Pen>, mut fresh: Option<String>) {
+        if pen.service().model.is_empty() {
+            return self.list_models(pen, fresh);
+        }
+        if self.line.text.trim().is_empty() {
+            self.line = TextEdit::new(pen::DEMO_SOURCE);
+        }
+        let source = self.line.text.trim().to_owned();
+        self.sample.begin(source.clone());
+        (self.real, self.stale) = (true, false);
+        (self.began, self.pace) = (Some(Instant::now()), None);
+        let turn = self.turn.fetch_add(1, Ordering::SeqCst) + 1;
+        if fresh.is_some() {
+            self.prove(pen.clone(), turn);
+        }
+        let Some(me) = self.me.clone() else { return };
+        let (now, setup) = (self.turn.clone(), self.setup);
+        thread::spawn(move || {
+            let hand = &mut |step: Step| {
+                if now.load(Ordering::SeqCst) != turn {
+                    return false;
+                }
+                // 密钥本身不对才不存；没余额、断网这些，充值或联网后还能用它。
+                let bad = step == Step::Failed(Trouble::BadKey);
+                let works = !bad && step != Step::Failed(Trouble::NoScope);
+                let saved = fresh.take_if(|_| works).is_none_or(|key| vault::save(pen.service(), &key).is_ok());
+                let (now, pen) = (now.clone(), pen.clone());
+                me.update_if(move |s, tx| {
+                    let wanted = now.load(Ordering::SeqCst) == turn;
+                    if wanted {
+                        if bad && s.proving {
+                            s.refused(tx);
+                            return true;
+                        }
+                        if works && s.link == Link::Checking {
+                            s.connected(pen, saved);
+                        }
+                        s.step(step);
+                    }
+                    wanted
+                });
+                true
+            };
+            pen.write(&Task { source, ..Task::default() }, setup, hand);
+        });
+    }
+
+    fn step(&mut self, step: Step) {
+        let why = if let Step::Failed(why) = step { Some(why) } else { None };
+        if let Step::Draft(_) = step {
+            self.pace = self.pace.or(self.began.map(|began| began.elapsed()));
+        }
+        self.sample.take(step);
+        if let (Some(why), Phase::Told { .. }) = (why, &self.sample.phase) {
+            self.link = Link::Trouble(why);
+            self.show_example();
+        }
+    }
+
+    fn show_example(&mut self) {
+        self.turn.fetch_add(1, Ordering::SeqCst);
+        self.sample = example();
+        self.line = TextEdit::new(pen::DEMO_SOURCE);
+        (self.real, self.stale) = (false, false);
+    }
+
+    fn choose(&mut self, blank: Blank, choice: &'static Choice) {
+        self.open = None;
+        let slot = blank.of(&mut self.setup);
+        if *slot == choice {
+            return;
+        }
+        *slot = choice;
+        self.stale = self.real;
+        (self.tell)(Change::Setup(self.setup));
+    }
+
+    /// 换上备好的新版：核对、改名、启动它，然后自己退出。
+    pub fn switch_over(&mut self) {
+        let News::Ready(release) = self.news.clone() else { return };
+        let Some(me) = self.me.clone().filter(|_| !self.switching) else { return };
+        self.switching = true;
+        thread::spawn(move || match update::switch(&release) {
+            Ok(true) => me.quit(),
+            Ok(false) => {
+                me.update(|s, _| s.switching = false);
+            }
+            Err(why) => drop(me.update(move |s, _| (s.switching, s.news) = (false, News::Failed(why)))),
+        });
+    }
+
+    /// 搬到用户选的文件夹，从那里重新打开。
+    fn relocate(&mut self, picked: PathBuf) {
+        let Some(me) = self.me.clone().filter(|_| !self.relocating && !self.switching) else { return };
+        (self.relocating, self.notice) = (true, None);
+        thread::spawn(move || match install::move_to(&picked) {
+            Ok(()) => me.quit(),
+            Err(why) => drop(me.update(move |s, _| (s.relocating, s.notice) = (false, Some(why)))),
+        });
+    }
+
+    fn toggle_login(&mut self) {
+        self.at_login = !self.at_login;
+        let wanted = self.at_login;
+        let Some(me) = self.me.clone() else { return };
+        let id = self.id;
+        thread::spawn(move || {
+            let result = login_item::set_enabled_with(wanted, &login(id));
+            me.update(move |s, _| {
+                s.at_login = result.is_ok_and(|status| status.is_enabled());
+                s.notice = (wanted && !s.at_login).then(|| login_refused().into());
+            });
+        });
+    }
+}
+
+fn login_refused() -> &'static str {
+    if cfg!(windows) {
+        t!("settings.login.windows")
+    } else if cfg!(target_os = "macos") {
+        t!("settings.login.mac")
+    } else {
+        t!("settings.login.linux")
+    }
+}
+
+/// 开机启动那一项。自动测试有自己的名字，不动用户的。
+pub fn login(id: &str) -> LoginItemOptions {
+    LoginItemOptions::new().app_id(id).display_name(brand::NAME)
+}
+
+/// 还没接上密钥时，纸上先放一句示例。
+fn example() -> Slip {
+    let mut slip = Slip::new(false, false, crate::slip::Kept::default(), |_| {});
+    slip.begin(pen::DEMO_SOURCE.into());
+    slip.take(Step::Final(pen::DEMO_FINAL.into()));
+    slip.take(Step::Guesses(pen::demo_guesses()));
+    slip.fresh.clear();
+    slip
+}
+
+/// 没有别的东西要 Esc 时，Esc 收起窗口。
+pub fn key(s: &mut Settings, event: &KeyEvent, tx: &mut Tx) -> bool {
+    // 有的桌面要等接好密钥才占得住快捷键，窗口开着时自己先认。
+    let pressed = event.mods.alt && matches!(&event.key, Key::Text(text) if text.eq_ignore_ascii_case("e"));
+    if s.first == Some(first::Stage::Stroke) && (pressed || event.key == Key::Enter) {
+        s.first_stroke(tx);
+        return true;
+    }
+    let escape = event.key == Key::Escape;
+    if escape {
+        tx.close_window();
+    }
+    escape
+}
+
+pub fn view(s: &Settings, cx: &mut Cx<Settings>) -> El {
+    let ink = ink_of(cx);
+    // Rune 照 Mac 的习惯，只有空格能按下选中的按钮。Windows 上 Enter 也要行。
+    cx.press_on_return();
+    // 系统给了云母，就让桌面的颜色透上来。
+    let ground = if cx.window_backdrop() == WindowBackdrop::None { ink.desk } else { Color::TRANSPARENT };
+    let page = col().w_full().h_full().fill(ground).child(titlebar(&ink));
+    if let Some(stage) = s.first {
+        return page.child(first::view(s, stage, &ink)).children(s.moving.then(|| risen(who::view(s))));
+    }
+    page.child(
+        // 试写的句子可能很长，中间这段能滚动，墨条始终看得见。
+        col()
+            .key("page")
+            .w_full()
+            .grow(1.0)
+            .scroll(ScrollSpec::default())
+            .scroll_edge_fade(20.0)
+            .px(MARGIN)
+            .pt(8.0)
+            .pb(20.0)
+            .gap(22.0)
+            .children(if let News::Ready(release) = &s.news { Some(fresh(release, s.switching, &ink)) } else { None })
+            .child(sentence(s, &ink))
+            .child(sheet(s, &ink))
+            .child(terms(s, &ink))
+            .children((!s.live.is_empty() || !s.nearby.is_empty()).then(|| live(s, &ink)))
+            .child(fine_print(s, &ink)),
+    )
+    .child(row().w_full().px(MARGIN).pb(28.0).child(key::view(s)))
+    .children(s.open.map(|blank| choices(s, blank)))
+    .children(s.moving.then(|| risen(who::view(s))))
+    .children(s.editing.as_ref().map(|editing| risen(prompts::view(editing))))
+}
+
+fn titlebar(ink: &Ink) -> El {
+    row()
+        .key("titlebar")
+        .w_full()
+        .h(TITLEBAR)
+        .pl(16.0)
+        .gap(8.0)
+        .items_center()
+        .window_drag()
+        .child(icon(&NIB, 16.0).color(ink.text))
+        .child(text(brand::name()).font(FINE).color(ink.mute))
+}
+
+fn sentence(s: &Settings, ink: &Ink) -> El {
+    let recording = s.recording.is_some();
+    let combo = if recording { t!("settings.recording").into() } else { s.setup.hotkey.to_string() };
+    let keycap = el()
+        .key("hotkey")
+        .hit()
+        .role("button")
+        .label(t!("settings.hotkey"))
+        .focusable(true)
+        .focus_ring(2.0, 2.0, ink.text)
+        .px(10.0)
+        .ml(6.0)
+        .mr(2.0)
+        .radius(8.0)
+        .fill(ink.paper)
+        .hover_fill(ink.line.alpha(0.45))
+        .border(if recording { 2.0 } else { 1.0 }, ink.text)
+        .on_press(|s: &mut Settings, tx: &mut Tx| {
+            s.record(true);
+            tx.focus("hotkey", false);
+        })
+        .on_key_preview(|s: &mut Settings, event: &KeyEvent, tx: &mut Tx| tx.key_repeat() && s.recording.is_some() || s.pressed(event))
+        .on_focus_lost(|s: &mut Settings, _: &mut Tx| s.record(false))
+        .child(text(combo).font(TextStyle { size: 19.0, line_height: 30.0, ..KEYCAP }).color(ink.text));
+    let login = blank("login", if s.at_login { t!("settings.waits") } else { t!("settings.stays") }, ink)
+        .role("switch")
+        .label(t!("settings.at_login"))
+        .checked(s.at_login)
+        .on_press(|s: &mut Settings| s.toggle_login());
+    // 太长的名字只露个头，这一行才放得下。
+    let name = s.setup.service.model;
+    let name = if name.is_empty() { t!("settings.no_model") } else { name };
+    let short = name.char_indices().nth(16).map_or_else(|| name.to_owned(), |(end, _)| format!("{}…", &name[..end]));
+    let mark = logo::of(s.setup.service).map(|logo| logo.draw(21.0, ink.text).ml(6.0).mr(0.0).mb(-5.0));
+    let model = blank("service", &short, ink)
+        .role("button")
+        .label(t!("settings.who"))
+        .has_popup(HasPopup::Dialog)
+        .expanded(s.moving)
+        .on_press(|s: &mut Settings| s.ask_who());
+    let wording = blank("wording", if s.wording.is_preset() { t!("settings.preset") } else { t!("settings.own") }, ink)
+        .role("button")
+        .label(t!("settings.prompts"))
+        .has_popup(HasPopup::Dialog)
+        .expanded(s.editing.is_some())
+        .on_press(|s: &mut Settings| s.edit_prompts());
+    let (mut keycap, mut login) = (Some(keycap), Some(login));
+    let mut who = Some((mark, model, wording));
+    // 整句照着当前语言的说法来，空出来的地方放能点的词。
+    let write = flow(t!("settings.say.write"), ink, |blank| match blank {
+        "hotkey" => keycap.take(),
+        "language" => Some(picker(s, Blank::Language, s.setup.language, ink).label(t!("settings.language"))),
+        _ => Some(picker(s, Blank::Audience, s.setup.audience, ink).label(t!("settings.reader"))),
+    });
+    let (mark, model, wording) = who.take().expect("只用一次");
+    let (mut model, mut wording) = (Some(row().items_baseline().children(mark).child(model)), Some(wording));
+    let who = flow(t!("settings.say.who"), ink, |blank| if blank == "model" { model.take() } else { wording.take() });
+    let stay = if s.home.is_some() { t!("settings.say.where") } else { t!("settings.say.login") };
+    let stay = flow(stay, ink, |blank| if blank == "login" { login.take() } else { s.home.as_deref().map(|home| place(s, home, ink)) });
+    let plain = |words| flow(words, ink, |_| None);
+    col()
+        .w_full()
+        .child(write)
+        .child(plain(t!("settings.say.read")))
+        .children(s.setup.service.hears().then(|| plain(t!("settings.say.talk"))))
+        .child(who)
+        .child(stay)
+        .children(s.notice.clone().map(|notice| text(notice).font(SMALL).color(ink.text).role("alert").pt(6.0)))
+}
+
+/// 把一句话排开：字是字，空是能点的词。太长就折行，词后面的标点跟着词走，不会单独掉到下一行。
+fn flow(words: &'static str, ink: &Ink, mut fill: impl FnMut(&str) -> Option<El>) -> El {
+    /// 西文词与词之间空这么多。
+    const SPACE: f32 = 6.5;
+    /// 能点的词自己两边留了 4 的空，少补一点。
+    const BESIDE: f32 = 2.5;
+    let say = |words: &'static str| text(words).font(SENTENCE).color(ink.text);
+    let line = |words: &'static str| {
+        let mut items: Vec<El> = Vec::new();
+        // 刚放下的能点的词。等看过后面跟的是不是标点，再一起放进去。
+        let mut held: Option<El> = None;
+        for part in rune_i18n::parts(words) {
+            match part {
+                rune_i18n::Part::Arg(name) => {
+                    items.extend(held.take());
+                    held = fill(name);
+                }
+                rune_i18n::Part::Text(mut words) => {
+                    if let Some(word) = held.take() {
+                        let end = words.find(|c: char| c.is_alphanumeric() || c.is_whitespace()).unwrap_or(words.len());
+                        let (mark, rest) = words.split_at(end);
+                        // 西文的标点窄，要贴着词；中文的标点自己带着空。
+                        let near = if mark.is_ascii() { -3.0 } else { 0.0 };
+                        let word = row().items_baseline().child(word).children((!mark.is_empty()).then(|| say(mark).ml(near)));
+                        let gap = if mark.is_empty() { BESIDE } else { SPACE };
+                        items.push(if rest.starts_with(' ') { word.mr(gap) } else { word });
+                        words = rest.trim_start();
+                    }
+                    for piece in words.split_inclusive(' ') {
+                        let (word, last) = (piece.trim_end(), piece.len() == words.len() || words.ends_with(piece));
+                        let gap = if word.len() == piece.len() {
+                            0.0
+                        } else if last {
+                            BESIDE
+                        } else {
+                            SPACE
+                        };
+                        items.push(say(word).mr(gap));
+                    }
+                }
+            }
+        }
+        items.extend(held);
+        row().w_full().flex_wrap().items_baseline().children(items)
+    };
+    col().w_full().children(words.lines().map(line))
+}
+
+/// 新版备好了：改了什么，点一下换上。
+fn fresh(release: &Release, switching: bool, ink: &Ink) -> El {
+    let words = if release.notes.is_empty() { t!("settings.small_fixes").into() } else { release.notes.join(t!("stop")) };
+    let action = if switching {
+        text(t!("update.switching")).font(FINE).color(ink.mute).role("status").px(14.0)
+    } else {
+        el().key("switch")
+            .hit()
+            .role("button")
+            .focusable(true)
+            .focus_ring(2.0, 2.0, ink.text)
+            .px(16.0)
+            .h(36.0)
+            .items_center()
+            .radius(18.0)
+            .fill(ink.text)
+            .hover_fill(ink.text.alpha(0.85))
+            .on_press(|s: &mut Settings| s.switch_over())
+            .child(text(update::act()).font(SMALL).color(ink.desk))
+    };
+    row()
+        .key("fresh")
+        .role("status")
+        .w_full()
+        .pl(20.0)
+        .pr(12.0)
+        .py(12.0)
+        .gap(16.0)
+        .items_center()
+        .radius(10.0)
+        .fill(ink.paper)
+        .border(1.0, ink.line)
+        .child(
+            col()
+                .grow(1.0)
+                .min_w(0.0)
+                .child(text(t!("update.fresh", version = release.name(), state = update::state())).font(SMALL).color(ink.text))
+                .child(text(words).font(FINE).color(ink.mute).wrap().max_lines(3)),
+        )
+        .child(action)
+}
+
+/// 现在是哪一版，和手动检查更新。
+fn version(s: &Settings, ink: &Ink) -> El {
+    let (doing, ask) = match &s.news {
+        News::Unknown => ("".into(), Some(t!("update.look"))),
+        News::Checking => (t!("update.looking").into(), None),
+        News::Latest => (t!("update.latest").into(), Some(t!("update.look_again"))),
+        News::Getting(version, 100) => (t!("update.checking", version = version), None),
+        News::Getting(version, percent) => (t!("update.getting", version = version, percent = percent), None),
+        News::Ready(release) => {
+            (t!("update.fresh_later", version = release.name(), state = update::state(), otherwise = update::otherwise()), None)
+        }
+        News::Failed(why) => ((*why).to_owned(), Some(t!("again"))),
+    };
+    let small = |key: &'static str, label: &'static str| {
+        el().key(key)
+            .hit()
+            .role("button")
+            .focusable(true)
+            .focus_ring(2.0, 0.0, ink.text)
+            .px(6.0)
+            .radius(8.0)
+            .hover_fill(ink.line.alpha(0.45))
+            .child(text(label).font(FINE).color(ink.text))
+    };
+    let ask =
+        ask.filter(|_| update::wanted() || cfg!(test)).map(|label| small("look", label).on_press(|_: &mut Settings| update::look_now()));
+    #[cfg(windows)]
+    let gone = s.home.is_some().then(|| small("leave", t!("settings.uninstall")).on_press(|_: &mut Settings| leave::ask_apart()));
+    #[cfg(not(windows))]
+    let gone: Option<El> = None;
+    // 出了问题要告诉别人时，一次拿全。
+    let diagnose = small("diagnose", t!("settings.diagnose")).on_press(|s: &mut Settings, tx: &mut Tx| {
+        tx.copy(crate::journal::report());
+        s.notice = Some(t!("settings.diagnosed").into());
+    });
+    let say = |words: String| text(words).font(FINE).color(ink.mute);
+    let now = say(format!("{} {}{}", brand::name(), brand::VERSION, if doing.is_empty() { "" } else { t!("comma") }));
+    row()
+        .key("version")
+        .w_full()
+        .items_center()
+        .child(now)
+        .child(say(doing).role("status"))
+        .children(ask)
+        .child(el().grow(1.0))
+        .child(diagnose)
+        .children(gone)
+}
+
+fn picker(s: &Settings, which: Blank, now: &'static Choice, ink: &Ink) -> El {
+    blank(which.key(), now.label(), ink)
+        .role("button")
+        .has_popup(HasPopup::Menu)
+        .expanded(s.open == Some(which))
+        .on_press(move |s: &mut Settings| s.open = Some(which))
+}
+
+/// 句子里能改的词，下面一道墨线。
+fn blank(key: &'static str, word: &str, ink: &Ink) -> El {
+    el().key(key).hit().focusable(true).focus_ring(2.0, 0.0, ink.text).px(4.0).radius(8.0).hover_fill(ink.line.alpha(0.45)).child(
+        text(word)
+            .font(SENTENCE)
+            .color(ink.text)
+            .text_decoration(TextDecoration::underline(0..word.len()).color(ink.text).thickness(2.0).offset(7.0)),
+    )
+}
+
+/// 选项摆在一条小墨条上，紧贴着那个词。方向键移动，Enter 选，Esc 收起。
+fn choices(s: &Settings, blank: Blank) -> El {
+    let mut setup = s.setup;
+    let now: &'static Choice = blank.of(&mut setup);
+    let option = |choice: &'static Choice| {
+        let on = choice == now;
+        let (ground, ink) = if on { (Color::WHITE, 0x14191C) } else { (Color::TRANSPARENT, 0xEEF2F4) };
+        // 打开时焦点落在当前这项上，方向键从这里开始走。
+        let row = if on { row().autofocus() } else { row() };
+        row.key(choice.name)
+            .hit()
+            .role("menuitemradio")
+            .checked(on)
+            .label(choice.label())
+            .focusable(true)
+            .focus_ring(2.0, -4.0, Color::srgb(0xA3B0B7))
+            .h(40.0)
+            .px(14.0)
+            .items_center()
+            .radius(20.0)
+            .fill(ground)
+            .hover_fill(if on { Color::WHITE } else { Color::srgb(0x2A3338) })
+            .on_press(move |s: &mut Settings| s.choose(blank, choice))
+            .child(text(choice.label()).font(TextStyle::new(14.0, if on { 500.0 } else { 400.0 })).color(Color::srgb(ink)))
+    };
+    row()
+        .key("choices")
+        .role("menu")
+        .hit()
+        .anchored(blank.key(), Side::Bottom, Align::Center, 4.0)
+        .modal(true, |s: &mut Settings| s.open = None)
+        .focus_group()
+        .focus_group_axis(FocusGroupAxis::Both)
+        .focus_return(blank.key())
+        .padding(4.0)
+        .gap(2.0)
+        .radius(24.0)
+        .fill(Color::srgb(0x14191C))
+        .border(1.0, Color::srgb(0x445057))
+        .shadow(8.0, 24.0, Color::BLACK.alpha(0.28))
+        .children(blank.all().iter().map(option))
+}
+
+/// 大一点的面板从墨条的位置长上来，和它一样宽。贴着词往下开，会伸到窗口外面。
+fn risen(panel: El) -> El {
+    col().absolute(0.0, 0.0).w_full().h_full().px(MARGIN).pb(28.0).justify_end().child(panel)
+}
+
+/// 一块墨色面板。关掉以后，焦点回到打开它的那个词。
+fn panel(key: &'static str, label: &'static str, from: &'static str, close: fn(&mut Settings)) -> El {
+    col()
+        .key(key)
+        .role("dialog")
+        .label(label)
+        .hit()
+        .modal(true, close)
+        .focus_return(from)
+        .w_full()
+        .padding(8.0)
+        .gap(8.0)
+        .radius(26.0)
+        .fill(Color::srgb(0x14191C))
+        .border(1.0, Color::srgb(0x445057))
+        .shadow(8.0, 24.0, Color::BLACK.alpha(0.28))
+}
+
+/// 面板里的一格：左边写着是什么，右边填。
+fn field(
+    name: &'static str,
+    key: &'static str,
+    hint: &'static str,
+    edit: &TextEdit,
+    pick: fn(&mut Settings) -> &mut TextEdit,
+    done: fn(&mut Settings),
+) -> El {
+    let faint = Color::srgb(0xA3B0B7);
+    row()
+        .w_full()
+        .h(40.0)
+        .px(12.0)
+        .gap(12.0)
+        .items_center()
+        .radius(10.0)
+        .fill(Color::srgb(0x2A3338))
+        .child(text(name).font(FINE).color(faint).min_w(28.0))
+        .child(
+            text_input(edit, SMALL)
+                .key(key)
+                .grow(1.0)
+                .min_w(0.0)
+                .color(Color::WHITE)
+                .caret(Color::WHITE, Color::srgb(0x445057))
+                .placeholder(hint, faint)
+                .label(name)
+                .select_all_on_focus(true)
+                .on_edit(pick)
+                .on_submit(move |s: &mut Settings, _| done(s)),
+        )
+}
+
+/// 一张真的纸条：中文能改，按 Enter 就写，朱批能点。
+fn sheet(s: &Settings, ink: &Ink) -> El {
+    let status = match (&s.sample.phase, s.real, s.stale) {
+        (_, false, _) if s.setup.is_english() => t!("sample.example"),
+        (_, false, _) => t!("sample.english"),
+        (Phase::Draft, ..) => t!("sample.draft"),
+        (Phase::Polishing, ..) => t!("sample.polish"),
+        (Phase::Marking, ..) => t!("sample.mark"),
+        (_, _, true) => t!("sample.changed"),
+        _ => t!("sample.yours"),
+    };
+    let source = text_input(&s.line, SMALL)
+        .key("line")
+        .grow(1.0)
+        .color(ink.mute)
+        .caret(ink.text, ink.select)
+        .placeholder(t!("sample.hint"), ink.draft)
+        .label(t!("sample.label"))
+        .on_edit(|s: &mut Settings| &mut s.line)
+        .on_submit(|s: &mut Settings, _| s.again());
+    col()
+        .key("sheet")
+        .w_full()
+        .min_h(166.0)
+        .px(20.0)
+        .pt(12.0)
+        .pb(10.0)
+        .gap(4.0)
+        .radius(10.0)
+        .fill(ink.paper)
+        .border(1.0, ink.line)
+        .shadow(10.0, 32.0, Color::BLACK.alpha(0.08))
+        .child(row().w_full().gap(16.0).items_center().child(source).child(text(status).font(FINE).color(ink.mute).role("status")))
+        .child(written(&s.sample, ink, |s: &mut Settings, press: Press| {
+            s.sample.press(press);
+        }))
+}
+
+/// 记住的译法和要求。没有时，教用户怎么让它记住。
+fn terms(s: &Settings, ink: &Ink) -> El {
+    let say = |words: String| text(words).font(FINE).color(ink.mute);
+    let none = s.terms.is_empty() && s.manners.is_empty() && s.people.is_empty();
+    let lead = match (none, s.setup.service.hears()) {
+        (false, _) => t!("settings.kept").to_owned(),
+        (true, true) => t!("settings.teach", key = s.setup.hotkey),
+        (true, false) => String::new(),
+    };
+    // 后面跟着打开文件的链接，没有文件时就不提。
+    let lots = (none && s.terms_file.is_some()).then(|| say(t!("settings.lots").to_owned()).pl(if lead.is_empty() { 0.0 } else { 4.0 }));
+    let one = |key: &str, words: String, drop: fn(String) -> Change| {
+        let gone = key.to_owned();
+        row()
+            .key(format!("term-{key}"))
+            .h(30.0)
+            .pl(10.0)
+            .pr(4.0)
+            .gap(4.0)
+            .items_center()
+            .radius(15.0)
+            .fill(ink.paper)
+            .border(1.0, ink.line)
+            .child(text(words.clone()).font(FINE).color(ink.text))
+            .child(
+                el().key(format!("forget-{key}"))
+                    .hit()
+                    .role("button")
+                    .label(t!("settings.drop", words = words))
+                    .focusable(true)
+                    .focus_ring(2.0, 0.0, ink.text)
+                    .px(6.0)
+                    .radius(10.0)
+                    .hover_fill(ink.line.alpha(0.45))
+                    .on_press(move |s: &mut Settings| (s.tell)(drop(gone.clone())))
+                    .child(text("×").font(FINE).color(ink.mute)),
+            )
+    };
+    // 新记的在前。多了就到文件里看。
+    let manners = s.manners.iter().rev().take(MOST_TERMS).map(|(key, words)| one(key, words.clone(), Change::DropManner));
+    let terms = s.terms.iter().rev().take(MOST_TERMS);
+    let terms = terms.map(|(chinese, english)| one(chinese, format!("{chinese} → {english}"), Change::Forget));
+    let people = s.people.iter().map(|who| one(&who.name, who.describe(), Change::DropPerson));
+    let shown: Vec<El> = people.chain(manners).chain(terms).collect();
+    let more = s.terms.len().saturating_sub(MOST_TERMS);
+    let file = s.terms_file.is_some().then(|| {
+        el().key("terms-file")
+            .hit()
+            .role("link")
+            .focusable(true)
+            .focus_ring(2.0, 0.0, ink.text)
+            .px(6.0)
+            .radius(8.0)
+            .hover_fill(ink.line.alpha(0.45))
+            .on_press(|s: &mut Settings| {
+                if let Some(file) = &s.terms_file
+                    && let Err(e) = habits::open_terms(file)
+                {
+                    log!("打不开固定译法：{e}");
+                }
+            })
+            .child(
+                text(if more > 0 {
+                    t!("settings.more_terms", more = more)
+                } else if none {
+                    t!("settings.write_terms").into()
+                } else {
+                    t!("settings.open_terms").into()
+                })
+                .font(FINE)
+                .color(ink.text),
+            )
+    });
+    row()
+        .key("terms")
+        .w_full()
+        .flex_wrap()
+        .gap(if none { 0.0 } else { 8.0 })
+        .items_center()
+        .children((!lead.is_empty()).then(|| say(lead)))
+        .children(shown)
+        .children(lots)
+        .children(file)
+}
+
+/// 边打边译：一个软件一个开关。实心的开着，虚的点一下就打开。
+fn live(s: &Settings, ink: &Ink) -> El {
+    let switch = |(app, title): &Pair, on: bool| {
+        let pair = (app.clone(), title.clone());
+        row()
+            .key(format!("live-{app}"))
+            .hit()
+            .role("switch")
+            .label(t!("live.in", title = title))
+            .focusable(true)
+            .focus_ring(2.0, 2.0, ink.text)
+            .h(30.0)
+            .px(12.0)
+            .gap(6.0)
+            .items_center()
+            .radius(15.0)
+            .fill(if on { ink.text } else { ink.paper })
+            .hover_fill(if on { ink.text.alpha(0.86) } else { ink.line.alpha(0.45) })
+            .border(1.0, if on { ink.text } else { ink.line })
+            .on_press(move |s: &mut Settings| (s.tell)(Change::Live(pair.clone(), !on)))
+            .child(text(title.clone()).font(FINE).color(if on { ink.paper } else { ink.mute }))
+    };
+    let lead = if s.live.is_empty() { t!("live.lead_off") } else { t!("live.lead") };
+    let whose = if s.setup.service.is_local() { "".into() } else { t!("live.whose", host = s.setup.service.host()) };
+    let note = t!("live.note", whose = whose);
+    col()
+        .key("live")
+        .w_full()
+        .gap(6.0)
+        .child(
+            row()
+                .w_full()
+                .flex_wrap()
+                .gap(8.0)
+                .items_center()
+                .child(text(lead).font(FINE).color(ink.mute))
+                .children(s.live.iter().map(|app| switch(app, true)))
+                .children(s.nearby.iter().map(|app| switch(app, false))),
+        )
+        .children((!s.live.is_empty()).then(|| text(note).font(FINE).color(ink.mute)))
+}
+
+fn fine_print(s: &Settings, ink: &Ink) -> El {
+    let service = s.setup.service;
+    let line = |words: &str| text(words.to_owned()).font(FINE).color(ink.mute);
+    let whose = if service.plan {
+        t!("settings.fine.plan", vault = brand::vault())
+    } else if service.is_openai() {
+        t!("settings.fine.openai", vault = brand::vault())
+    } else if service.is_local() {
+        t!("settings.fine.local").into()
+    } else {
+        t!("settings.fine.other", vault = brand::vault(), host = service.host())
+    };
+    let habit = t!("settings.fine.habit");
+    let mic = t!("settings.fine.mic");
+    let cost = match (service == OPENAI, s.setup.is_english()) {
+        _ if service.plan => t!("settings.fine.cost_plan"),
+        (true, true) => t!("settings.fine.cost"),
+        (true, false) => t!("settings.fine.cost_untested"),
+        _ => t!("settings.fine.untested"),
+    };
+    col()
+        .w_full()
+        .child(line(&whose))
+        .child(if service.hears() { line(&[mic, habit].join(t!("gap"))) } else { line(habit) })
+        .child(line(cost))
+        .child(version(s, ink))
+}
+
+/// 装在哪个盘，点一下搬到别处。
+fn place(s: &Settings, home: &Path, ink: &Ink) -> El {
+    if s.relocating {
+        return text(t!("move.doing")).font(SENTENCE).color(ink.mute).role("status").px(4.0);
+    }
+    let whole = home.display().to_string();
+    let disk = match whole.as_bytes() {
+        [letter, b':', ..] => t!("move.drive", letter = char::from(*letter).to_ascii_uppercase()),
+        _ => t!("move.network").into(),
+    };
+    let above = home.parent().map(Into::into);
+    blank("relocate", &disk, ink).role("button").label(t!("move.label")).help(whole).on_press(move |_: &mut Settings, tx: &mut Tx| {
+        let options = FileDialogOptions { title: t!("move.title").into(), directory: above.clone(), ..Default::default() };
+        tx.open_folder(options, |s: &mut Settings, picked, _| match picked {
+            Ok(Some(folder)) => s.relocate(folder),
+            Ok(None) => {}
+            Err(e) => {
+                log!("选不了文件夹：{e}");
+                s.notice = Some(t!("move.no_picker").into());
+            }
+        });
+    })
+}
+
+/// 截图用的画面。
+impl Settings {
+    pub fn scene_choosing(&mut self) {
+        self.link = Link::Good;
+        self.open = Some(Blank::Audience);
+    }
+
+    /// 正在换谁来写。`service`：现在用的是哪家。
+    pub fn scene_who(&mut self, service: Option<Service>) {
+        self.link = Link::Good;
+        self.setup.service = service.unwrap_or(OPENAI);
+        self.models = (OPENAI.address, Pen::Demo.models().unwrap_or_default());
+        self.ask_who();
+        self.moving = service.is_none();
+    }
+
+    /// 刚接上别家，从清单里挑。
+    pub fn scene_models(&mut self) {
+        self.setup.service = Service::new("https://openrouter.ai/api/v1", "").unwrap_or(OPENAI);
+        self.link = Link::Model;
+        self.models = (self.setup.service.address, (1..=60).map(|n| format!("maker{}/model-{n}-flash", n % 7)).collect());
+        self.ask_who();
+    }
+
+    pub fn scene_prompts(&mut self, own: bool) {
+        self.link = Link::Good;
+        self.edit_prompts();
+        if own {
+            self.wording.set(crate::wording::Part::Write, "x");
+            *self.editing_now() = TextEdit::new("译成英语。短句，口语，别客套。");
+        }
+    }
+
+    pub fn scene_recording(&mut self) {
+        self.link = Link::Good;
+        self.recording = Some(Instant::now());
+        self.notice = Some(t!("combo.need_alt").into());
+    }
+
+    /// 接密钥的各种时候。`service`：正在接的是哪家。
+    pub fn scene_key(&mut self, service: Option<Service>, link: Link) {
+        self.aim = service.unwrap_or(OPENAI);
+        self.link = link;
+        if link == Link::Checking {
+            (self.proving, self.proof) = (true, Some(23));
+        }
+        if link == Link::Good {
+            (self.setup.service, self.pace) = (self.aim, Some(Duration::from_millis(740)));
+        }
+    }
+
+    pub fn scene_writing(&mut self) {
+        self.link = Link::Checking;
+        self.real = true;
+        self.sample.begin(pen::DEMO_SOURCE.into());
+        self.sample.take(Step::Draft("Let's not rush this request. I need".into()));
+    }
+
+    /// 最挤的时候：有提醒，译文又长。
+    pub fn scene_crowded(&mut self) {
+        self.link = Link::Trouble(Trouble::NoModel);
+        self.setup.language = &LANGUAGES[5];
+        self.at_login = true;
+        self.notice = Some(t!("combo.busy", wanted = Combo::ALT_E));
+        self.real = true;
+        self.sample.begin(pen::DEMO_SOURCE.into());
+        self.sample.take(Step::Final([pen::DEMO_FINAL; 3].join(" ")));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
+    use rune::{Env, Mods, Runtime};
+
+    use super::*;
+
+    /// 画在内存里的设置窗口，和它往外说的话。不联网，也不碰系统里的密钥。
+    fn open(begin: impl FnOnce(&mut Settings)) -> (Runtime<Settings>, Rc<RefCell<Vec<String>>>) {
+        let told = Rc::new(RefCell::new(Vec::new()));
+        let mut settings = Settings::new(Setup::default(), {
+            let told = told.clone();
+            move |change| {
+                told.borrow_mut().push(match change {
+                    Change::Pen(pen) => format!("密钥：{}", pen.is_some()),
+                    Change::Setup(setup) => format!("{}、{}", setup.language.name, setup.audience.name),
+                    Change::Wording(wording) => format!("写法：{}", if wording.is_preset() { "预设" } else { "自己的" }),
+                    Change::Forget(chinese) => format!("忘掉：{chinese}"),
+                    Change::DropManner(key) => format!("不再要求：{key}"),
+                    Change::DropPerson(name) => format!("不再记着：{name}"),
+                    Change::Live((app, _), on) => format!("边打边译：{app} {on}"),
+                    Change::Recording(on) => format!("等快捷键：{on}"),
+                    Change::Hotkey(combo) => format!("换成：{combo}"),
+                    Change::DropKey(service) => format!("删密钥：{}", service.host()),
+                });
+            }
+        });
+        begin(&mut settings);
+        let mut runtime = Runtime::new(settings, view, SIZE, Env { system_dark: false, scale: 2.0 });
+        runtime.on_key = Some(key);
+        runtime.frame(0.0);
+        (runtime, told)
+    }
+
+    #[test]
+    fn writing_along_is_switched_app_by_app() {
+        let (mut runtime, told) = open(|s| {
+            s.live = vec![("feishu".into(), "飞书".into())];
+            s.nearby = vec![("chrome".into(), "Google Chrome".into())];
+        });
+        click(&mut runtime, "live-chrome", 0.1);
+        click(&mut runtime, "live-feishu", 0.2);
+        assert_eq!(*told.borrow(), ["边打边译：chrome true", "边打边译：feishu false"]);
+    }
+
+    fn click(runtime: &mut Runtime<Settings>, key: &str, now: f64) {
+        let (x, y) = runtime.find(key).unwrap_or_else(|| panic!("界面上没有 {key}"));
+        runtime.pointer_down(x, y);
+        runtime.pointer_up(x, y);
+        runtime.frame(now);
+    }
+
+    fn press(runtime: &mut Runtime<Settings>, key: Key, now: f64) {
+        runtime.key(KeyEvent { key, mods: Mods::default() });
+        runtime.frame(now);
+    }
+
+    fn had_a_key(s: &mut Settings) {
+        s.found(Some(Arc::new(Pen::Demo)));
+    }
+
+    #[test]
+    fn a_fixed_translation_can_be_dropped_here() {
+        let (mut runtime, told) = open(|s| {
+            s.link = Link::Good;
+            s.terms = (0..9).map(|n| (format!("词{n}"), format!("word {n}"))).collect();
+        });
+        assert!(runtime.find("term-词8").is_some() && runtime.find("term-词0").is_none(), "新记的在前，多的不列");
+        let (x, y) = runtime.find("forget-词8").unwrap();
+        runtime.pointer_down(x, y);
+        runtime.pointer_up(x, y);
+        runtime.frame(0.1);
+        assert_eq!(*told.borrow(), ["忘掉：词8"]);
+    }
+
+    #[test]
+    fn a_word_in_the_sentence_changes_the_setting() {
+        let (mut runtime, told) = open(had_a_key);
+        click(&mut runtime, "audience", 0.1);
+        runtime.frame(1.0);
+        click(&mut runtime, "客户", 1.1);
+        assert_eq!(runtime.state.open, None);
+        assert_eq!(*told.borrow(), ["英语、客户"]);
+    }
+
+    #[test]
+    fn it_says_where_it_lives_only_when_installed() {
+        let (runtime, _) = open(had_a_key);
+        assert!(runtime.find("relocate").is_none() && runtime.find("leave").is_none(), "没装过，没什么可搬、可卸的");
+        let (mut runtime, _) = open(|s| (s.link, s.home) = (Link::Good, Some("D:\\Apps\\Jupen".into())));
+        assert!(runtime.find("relocate").is_some());
+        runtime.update(|s, _| s.relocating = true);
+        runtime.frame(0.1);
+        assert!(runtime.find("relocate").is_none(), "正在搬，不能再点");
+    }
+
+    #[test]
+    fn a_new_version_shows_on_top_and_is_never_forced() {
+        let news = |news: News| move |s: &mut Settings| (s.link, s.news) = (Link::Good, news);
+        let (runtime, _) = open(news(News::Latest));
+        assert!(runtime.find("look").is_some() && runtime.find("switch").is_none(), "没有新版，只能再看一次");
+        let (runtime, _) = open(news(News::Getting("0.2.0".into(), 100)));
+        assert!(runtime.find("look").is_none() && runtime.find("switch").is_none(), "没备好之前不拿出来");
+        let (mut runtime, _) = open(news(News::Ready(update::demo())));
+        let ((_, card), (_, sentence)) = (runtime.find("switch").unwrap(), runtime.find("audience").unwrap());
+        assert!(card < sentence, "在最上面");
+        runtime.update(|s, _| s.switching = true);
+        runtime.frame(0.1);
+        assert!(runtime.find("switch").is_none(), "正在换，不能再点");
+    }
+
+    #[test]
+    fn the_keyboard_alone_is_enough() {
+        let (mut runtime, told) = open(had_a_key);
+        press(&mut runtime, Key::Tab, 0.1);
+        press(&mut runtime, Key::Tab, 0.15);
+        press(&mut runtime, Key::Enter, 0.2);
+        assert_eq!(runtime.state.open, Some(Blank::Language));
+        runtime.frame(1.0);
+        press(&mut runtime, Key::Right, 1.1);
+        press(&mut runtime, Key::Enter, 1.2);
+        assert_eq!(*told.borrow(), ["日语、同事"]);
+    }
+
+    #[test]
+    fn the_keycap_takes_the_next_combination() {
+        let (mut runtime, told) = open(had_a_key);
+        click(&mut runtime, "hotkey", 0.1);
+        press(&mut runtime, Key::Text("e".into()), 0.2);
+        assert!(runtime.state.notice.is_some() && runtime.state.recording.is_some(), "光一个字母不行，接着等");
+        runtime.key(KeyEvent { key: Key::Command('w'), mods: Mods { ctrl: true, cmd: true, shift: true, ..Mods::default() } });
+        runtime.frame(0.3);
+        assert_eq!(*told.borrow(), ["等快捷键：true", "换成：Ctrl Shift W"]);
+        assert_eq!(runtime.state.setup.hotkey, Combo::ALT_E, "占上了才算换");
+        let new = "Ctrl Shift W".parse().unwrap();
+        runtime.state.bound(Some(new), None);
+        assert_eq!(runtime.state.setup.hotkey, new);
+    }
+
+    #[test]
+    fn escape_or_leaving_gives_the_old_hotkey_back() {
+        let (mut runtime, told) = open(had_a_key);
+        click(&mut runtime, "hotkey", 0.1);
+        press(&mut runtime, Key::Escape, 0.2);
+        click(&mut runtime, "hotkey", 0.3);
+        runtime.frame(0.4);
+        click(&mut runtime, "line", 0.5);
+        assert_eq!(*told.borrow(), ["等快捷键：true", "等快捷键：false", "等快捷键：true", "等快捷键：false"]);
+    }
+
+    #[test]
+    fn another_service_starts_without_the_old_key() {
+        let (mut runtime, told) = open(|s| s.found(Some(Arc::new(Pen::new("sk-test".into(), OPENAI)))));
+        click(&mut runtime, "service", 0.1);
+        runtime.frame(1.0);
+        click(&mut runtime, "本机 Ollama", 1.1);
+        click(&mut runtime, "换上", 1.2);
+        assert_eq!((runtime.state.setup.service.model, runtime.state.link), ("", Link::Checking), "本机的不用密钥，直接去要清单");
+        runtime.update(|s, _| s.stop());
+        assert_eq!(runtime.state.link, Link::Model);
+        runtime.frame(2.0);
+        click(&mut runtime, "service", 2.1);
+        runtime.frame(3.0);
+        click(&mut runtime, "DeepSeek", 3.1);
+        click(&mut runtime, "换上", 3.2);
+        assert_eq!((runtime.state.aim.host(), runtime.state.link), ("api.deepseek.com", Link::Typing { refused: false }));
+        assert!(runtime.state.setup.service.is_local() && runtime.state.pen.is_some(), "新的没验过，原来的照常用");
+        runtime.frame(4.0);
+        click(&mut runtime, "算了", 4.1);
+        assert_eq!((runtime.state.link, runtime.state.aim.is_local()), (Link::Model, true));
+        assert_eq!(*told.borrow(), ["英语、同事", "密钥：true"]);
+    }
+
+    #[test]
+    fn a_model_is_picked_from_the_list_of_its_own_service() {
+        let deepseek = Service::new("https://api.deepseek.com", "").unwrap();
+        let (mut runtime, told) = open(|s| {
+            s.setup.service = deepseek;
+            s.found(Some(Arc::new(Pen::new("sk-test".into(), deepseek))));
+        });
+        assert_eq!(runtime.state.link, Link::Model, "接上了还没选模型，不能说接好了");
+        click(&mut runtime, "选模型", 0.1);
+        runtime.update(|s, _| s.models = (deepseek.address, (0..20).map(|n| format!("model-{n}")).collect()));
+        runtime.frame(1.0);
+        assert!(runtime.find("model-model-7").is_some() && runtime.find("model-model-8").is_none(), "一次只列几个");
+        runtime.update(|s, _| s.model = TextEdit::new("19"));
+        runtime.frame(1.1);
+        click(&mut runtime, "model-model-19", 1.2);
+        assert_eq!((runtime.state.setup.service.model, runtime.state.moving), ("model-19", false));
+        assert_eq!(runtime.state.link, Link::Checking, "选完当场写一句试试");
+        assert_eq!(*told.borrow(), ["英语、同事", "密钥：true"]);
+
+        runtime.state.ask_who();
+        runtime.state.address = TextEdit::new("https://openrouter.ai/api/v1");
+        assert!(runtime.state.matching().0.is_empty(), "换了地址，清单就不是它的了");
+    }
+
+    #[test]
+    fn prompts_can_be_changed_and_put_back() {
+        let (mut runtime, told) = open(had_a_key);
+        click(&mut runtime, "wording", 0.1);
+        runtime.frame(1.0);
+        assert!(runtime.find("用回预设").is_none(), "没改过就没什么可还原");
+        runtime.update(|s, _| *s.editing_now() = TextEdit::new("短句，口语"));
+        runtime.frame(1.1);
+        click(&mut runtime, "润色", 1.2);
+        click(&mut runtime, "写初稿", 1.3);
+        assert_eq!(runtime.state.editing_now().text, "短句，口语", "切来切去，改的还在");
+        click(&mut runtime, "存下", 1.4);
+        assert_eq!(runtime.state.wording.text(crate::wording::Part::Write), "短句，口语");
+        runtime.frame(2.0);
+        click(&mut runtime, "wording", 2.1);
+        runtime.frame(3.0);
+        click(&mut runtime, "用回预设", 3.1);
+        click(&mut runtime, "存下", 3.2);
+        runtime.frame(4.0);
+        click(&mut runtime, "wording", 4.1);
+        runtime.frame(5.0);
+        runtime.update(|s, _| *s.editing_now() = TextEdit::new("不要了"));
+        press(&mut runtime, Key::Escape, 5.1);
+        assert!(runtime.state.editing.is_none());
+        assert_eq!(*told.borrow(), ["写法：自己的", "写法：预设"]);
+    }
+
+    #[test]
+    fn a_new_model_keeps_the_key_and_a_local_one_needs_none() {
+        let (mut runtime, _) = open(|s| s.found(Some(Arc::new(Pen::new("sk-test".into(), OPENAI)))));
+        runtime.state.switch(Service::new("", "gpt-6.1-terra").unwrap());
+        assert_eq!((runtime.state.link, runtime.state.pen.as_ref().unwrap().service().model), (Link::Checking, "gpt-6.1-terra"));
+        runtime.state.switch(Service::new("localhost:11434/v1", "qwen3:8b").unwrap());
+        assert_eq!((runtime.state.link, runtime.state.pen.as_ref().unwrap().service().is_local()), (Link::Checking, true));
+    }
+
+    #[test]
+    fn escape_only_closes_the_choices() {
+        let (mut runtime, told) = open(had_a_key);
+        click(&mut runtime, "audience", 0.1);
+        press(&mut runtime, Key::Escape, 0.2);
+        assert_eq!(runtime.state.open, None);
+        assert!(told.borrow().is_empty());
+    }
+
+    #[test]
+    fn one_escape_keeps_the_old_key() {
+        let (mut runtime, _) = open(had_a_key);
+        click(&mut runtime, "换一个", 0.1);
+        runtime.frame(1.0);
+        click(&mut runtime, "key", 1.1);
+        press(&mut runtime, Key::Escape, 1.2);
+        assert_eq!(runtime.state.link, Link::Good);
+    }
+
+    const OPENAI_KEY: &str = concat!("sk-proj-0123456789", "T3BlbkFJ0123456789");
+    const SHARED_SHAPE: &str = concat!("sk-0123456789abcdef", "0123456789abcdef");
+
+    fn paste(runtime: &mut Runtime<Settings>, text: &str, now: f64) {
+        click(runtime, "key", now);
+        runtime.paste(text);
+        runtime.frame(now + 0.1);
+    }
+
+    #[test]
+    fn a_pasted_key_is_checked_at_once_and_never_stays_on_screen() {
+        let (mut runtime, told) = open(|s| s.found(None));
+        paste(&mut runtime, &format!("export OPENAI_API_KEY=\"{OPENAI_KEY}\"\n"), 0.1);
+        assert_eq!((runtime.state.link, runtime.state.aim), (Link::Checking, OPENAI));
+        assert!(runtime.state.key.is_empty() && runtime.state.sample.phase == Phase::Draft);
+        assert!(told.borrow().is_empty(), "没验过，什么都不改");
+        // 不对的话直接回到输入框，再贴一把就行。
+        runtime.update(|s, tx| s.refused(tx));
+        runtime.frame(0.3);
+        assert_eq!((runtime.state.link, runtime.state.real), (Link::Typing { refused: true }, false));
+        runtime.paste(OPENAI_KEY);
+        runtime.frame(0.4);
+        assert_eq!(runtime.state.link, Link::Checking, "光标还在输入框里，不用再点");
+    }
+
+    #[test]
+    fn a_key_goes_to_whoever_made_it() {
+        let (mut runtime, told) = open(|s| s.found(Some(Arc::new(Pen::new("sk-test".into(), OPENAI)))));
+        click(&mut runtime, "换一个", 0.1);
+        runtime.frame(1.0);
+        paste(&mut runtime, "sk-or-v1-0123456789abcdef", 1.1);
+        assert_eq!((runtime.state.link, runtime.state.aim.name()), (Link::Checking, "OpenRouter"));
+        assert_eq!(runtime.state.setup.service, OPENAI);
+        // 验过了才换。
+        let pen = Arc::new(Pen::new("sk-or-v1".into(), runtime.state.aim));
+        runtime.update(|s, _| s.connected(pen, true));
+        assert_eq!((runtime.state.setup.service.name(), runtime.state.link), ("OpenRouter", Link::Good));
+        assert_eq!(*told.borrow(), ["英语、同事", "密钥：true"]);
+        runtime.frame(2.0);
+        click(&mut runtime, "换一个", 2.1);
+        runtime.frame(3.0);
+        paste(&mut runtime, "sk-ant-api03-0123456789abcdef", 3.1);
+        assert!(runtime.state.notice.is_some() && runtime.state.link == Link::Typing { refused: false }, "用不了的，说明白");
+        paste(&mut runtime, "OPENAI_BASE_URL=https://gateway.example/v1\nOPENAI_API_KEY=sk-0123456789abcdefXYZ", 3.3);
+        assert_eq!(runtime.state.aim.address, "https://gateway.example/v1", "地址和密钥一起贴的是一对");
+    }
+
+    #[test]
+    fn a_key_that_could_be_anyones_is_not_sent_anywhere_before_asking() {
+        let (mut runtime, _) = open(|s| s.found(None));
+        paste(&mut runtime, SHARED_SHAPE, 0.1);
+        assert_eq!(runtime.state.link, Link::Whose(&["DeepSeek", "通义千问"]));
+        assert!(!runtime.state.proving);
+        runtime.frame(1.0);
+        click(&mut runtime, "通义千问", 1.1);
+        assert_eq!((runtime.state.link, runtime.state.aim.name()), (Link::Checking, "通义千问"));
+
+        let (mut runtime, _) = open(|s| s.found(None));
+        paste(&mut runtime, "7f3c2a10-1111-4222-8333-944445555666", 0.1);
+        assert_eq!(runtime.state.link, Link::Whose(&[]));
+        runtime.frame(1.0);
+        click(&mut runtime, "选一家", 1.1);
+        runtime.frame(2.0);
+        click(&mut runtime, "豆包", 2.1);
+        click(&mut runtime, "换上", 2.2);
+        assert_eq!((runtime.state.link, runtime.state.aim.name()), (Link::Checking, "豆包"), "刚才贴的那把接着用，不用再贴");
+        assert!(runtime.state.key.is_empty());
+    }
+
+    #[test]
+    fn choosing_the_present_maker_still_uses_the_new_key() {
+        let (mut runtime, _) = open(|s| s.found(Some(Arc::new(Pen::new("sk-old".into(), OPENAI)))));
+        click(&mut runtime, "换一个", 0.1);
+        runtime.frame(1.0);
+        paste(&mut runtime, "7f3c2a10-1111-4222-8333-944445555666", 1.1);
+        runtime.frame(2.0);
+        click(&mut runtime, "选一家", 2.1);
+        runtime.frame(3.0);
+        click(&mut runtime, "OpenAI", 3.1);
+        click(&mut runtime, "换上", 3.2);
+        assert_eq!(
+            (runtime.state.link, runtime.state.aim, runtime.state.proving),
+            (Link::Checking, OPENAI, true),
+            "验的是刚贴的，不是旧的"
+        );
+        // 要换别家，又改主意选回来。
+        runtime.update(|s, _| s.stop());
+        runtime.update(|s, _| s.ask_key(crate::service::named("Kimi").unwrap()));
+        runtime.update(|s, _| {
+            s.fill("", OPENAI.model);
+            s.move_to();
+        });
+        assert_eq!((runtime.state.link, runtime.state.aim), (Link::Good, OPENAI));
+    }
+
+    #[test]
+    fn an_empty_field_offers_other_ways_in() {
+        let (mut runtime, _) = open(|s| s.found(None));
+        assert!(runtime.find("用 ChatGPT 登录").is_some() && runtime.find("去创建").is_some() && runtime.find("接上").is_none());
+        click(&mut runtime, "key", 0.1);
+        press(&mut runtime, Key::Enter, 0.2);
+        assert_eq!(runtime.state.link, Link::Typing { refused: false }, "空着按 Enter 什么也不做");
+        runtime.update(|s, _| s.ask_key(crate::service::named("OpenRouter").unwrap()));
+        runtime.frame(0.3);
+        assert!(runtime.find("一键授权").is_some() && runtime.find("用 ChatGPT 登录").is_none());
+    }
+
+    #[test]
+    fn a_plan_is_shown_as_one_and_signing_out_goes_back_to_keys() {
+        let (mut runtime, told) = open(|s| {
+            s.setup.service = crate::service::PLAN;
+            s.found(Some(Arc::new(Pen::new(String::new(), crate::service::PLAN))));
+        });
+        assert!(runtime.find("看用量").is_some());
+        click(&mut runtime, "退出", 0.1);
+        runtime.frame(1.0);
+        click(&mut runtime, "退出", 1.1);
+        assert_eq!(*told.borrow(), ["删密钥：api.openai.com", "密钥：false", "英语、同事"]);
+        assert_eq!((runtime.state.setup.service, runtime.state.link), (OPENAI, Link::Typing { refused: false }));
+    }
+
+    #[test]
+    fn deleting_asks_first() {
+        let (mut runtime, told) = open(had_a_key);
+        click(&mut runtime, "删掉", 0.1);
+        assert!(told.borrow().is_empty(), "还没确认就删了");
+        runtime.frame(1.0);
+        click(&mut runtime, "删掉", 1.1);
+        assert_eq!(*told.borrow(), ["删密钥：api.openai.com", "密钥：false"]);
+        assert_eq!(runtime.state.link, Link::Typing { refused: false });
+    }
+
+    #[test]
+    fn a_failure_says_why_and_brings_the_example_back() {
+        let (mut runtime, _) = open(had_a_key);
+        runtime.state.again();
+        runtime.state.step(Step::Failed(Trouble::NoMoney));
+        assert_eq!(runtime.state.link, Link::Trouble(Trouble::NoMoney));
+        assert!(!runtime.state.real);
+        // 只是没标出猜的地方，译文还在，不算失败。
+        runtime.state.again();
+        runtime.state.step(Step::Final("Hi".into()));
+        runtime.state.step(Step::Failed(Trouble::Slow));
+        assert!(runtime.state.real);
+    }
+
+    #[test]
+    fn the_ink_bar_stays_in_the_window_when_it_is_crowded() {
+        let (mut runtime, _) = open(Settings::scene_crowded);
+        runtime.frame(1.0);
+        let (_, y) = runtime.find("bar").unwrap();
+        assert!(y < SIZE.1 - 40.0, "墨条被挤出去了：{y}");
+    }
+
+    /// 从粘贴密钥到写出第一句，真的走一遍。密钥只进内存，不碰系统里存的那份：
+    /// `RUNE_CREDENTIALS=memory OPENAI_API_KEY=… cargo test -p jupen -- --ignored --nocapture first_sentence`
+    #[test]
+    #[ignore = "要联网，要花钱"]
+    fn the_first_sentence_is_real() {
+        use std::time::{Duration, Instant};
+        assert_eq!(std::env::var("RUNE_CREDENTIALS").as_deref(), Ok("memory"));
+        let key = std::env::var("OPENAI_API_KEY").unwrap();
+
+        let app = rune::AppSpec::without_init("朱批", SIZE, view).with_state(Settings::new(Setup::default(), |_| {}));
+        let me = app.handle();
+        let mut runtime = app.headless_runtime(SIZE, Env { system_dark: false, scale: 2.0 });
+        runtime.state.me = Some(me);
+        runtime.state.found(None);
+        for (source, setup) in [
+            (pen::DEMO_SOURCE, Setup::default()),
+            ("你那边要是方便的话，帮我看下这个接口为什么老超时", Setup::default()),
+            (
+                "不好意思，今天临时有事，评审能不能挪到明天上午",
+                Setup { language: &LANGUAGES[1], audience: &AUDIENCES[1], ..Setup::default() },
+            ),
+        ] {
+            runtime.state.line = TextEdit::new(source);
+            runtime.state.setup = setup;
+            let began = Instant::now();
+            if runtime.state.pen.is_none() {
+                assert!(runtime.state.pasted(&format!("export OPENAI_API_KEY='{key}'")));
+            } else {
+                runtime.state.again();
+            }
+            let (mut seen, mut proof) = (Vec::new(), None);
+            while runtime.state.sample.phase != Phase::Ready && began.elapsed() < Duration::from_secs(30) {
+                std::thread::sleep(Duration::from_millis(10));
+                runtime.invalidate();
+                runtime.frame(began.elapsed().as_secs_f64());
+                proof = proof.or(runtime.state.proof.map(|models| (models, began.elapsed().as_millis())));
+                let sample = &runtime.state.sample;
+                let now = if sample.english.is_empty() && sample.draft.is_empty() { None } else { Some(sample.phase.clone()) };
+                if seen.last().map(|(phase, _)| phase) != now.as_ref() {
+                    seen.extend(now.map(|phase| (phase, began.elapsed().as_millis())));
+                }
+            }
+            let sample = &runtime.state.sample;
+            println!(
+                "{source}\n  {}\n  猜的地方：{:?}\n  {seen:?}，密钥有效（模型数，毫秒）：{proof:?}，墨条上写的出字时间：{:?}",
+                sample.english,
+                sample.guesses.iter().map(|g| &g.source).collect::<Vec<_>>(),
+                runtime.state.pace
+            );
+            assert_eq!(runtime.state.link, Link::Good);
+            assert!(sample.phase == Phase::Ready && runtime.state.real);
+        }
+        assert!(vault::read(OPENAI).as_deref() == Some(key.as_str()), "密钥没存好");
+        vault::forget(OPENAI).unwrap();
+        assert!(vault::read(OPENAI).is_none(), "密钥没删掉");
+    }
+}

@@ -1,0 +1,1 @@
+<doubts> lists phrases that somebody who saw only the Chinese wondered about, with the usual reading in "a" and the other in "b". They wonder too easily. Hold each phrase to the test above; most will fail it. List others that pass, too.

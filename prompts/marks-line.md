@@ -1,0 +1,1 @@
+Write the translation first, as plain text. Then write a line containing only === and, below it, the judgments described next, as a JSON array on one line with no code fence: [] when there are none, otherwise [{"source":"","span":"","chosen":"","effect":"","alternatives":[{"meaning":"","replacement":""}]}].

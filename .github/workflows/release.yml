@@ -1,0 +1,90 @@
+name: Release
+
+# git tag v0.1.0 && git push origin v0.1.0
+# Builds on three systems, signs the update list, and leaves a draft release for a person to publish.
+# Run it by hand to get the three packages without a release: they are attached to the run.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        # The oldest Ubuntu here decides which Linux systems can run the build.
+        os: [windows-2025, macos-26, ubuntu-24.04]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+      - name: Install Rust
+        run: rustup toolchain install stable --profile minimal
+      - name: The tag must match the version
+        if: github.ref_type == 'tag'
+        run: grep -qx "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
+      - name: Test
+        run: cargo test --locked --workspace
+        env:
+          RUNE_CREDENTIALS: memory
+      - name: Build
+        # All three builds carry the same time, the time of the commit.
+        run: JUPEN_BUILD="$(git log -1 --format=%cI)" node scripts/release.mjs pack
+        env:
+          # The public half. The private key stays out of this job, where third-party build scripts run.
+          JUPEN_UPDATE_KEY: ${{ vars.JUPEN_UPDATE_KEY }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.os }}
+          path: dist/
+
+  release:
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Get the licenses of everything in the app
+        run: rustup toolchain install stable --profile minimal && cargo fetch --locked
+      - name: Sign
+        run: node scripts/release.mjs seal
+        env:
+          # Leave the secret out to keep the key at home: run `seal --key` there and add latest.json to the draft.
+          # Without that file the app still works, but it will not update itself.
+          JUPEN_SIGNING_KEY: ${{ secrets.JUPEN_SIGNING_KEY }}
+          JUPEN_UPDATE_KEY: ${{ vars.JUPEN_UPDATE_KEY }}
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-checksums: dist/SHA256SUMS
+      - uses: softprops/action-gh-release@4b16ca36ffa01f3b44351ceb81325d21f48602d5 # v3.1.1
+        with:
+          draft: true
+          body_path: dist/notes.md
+          files: |
+            dist/Jupen-Setup.exe
+            dist/Jupen-macos-arm64.zip
+            dist/jupen-linux-x86_64
+            dist/SHA256SUMS
+            dist/licenses.txt
+            dist/latest.json

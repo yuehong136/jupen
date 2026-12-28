@@ -1,0 +1,5 @@
+- Rebuild the sentences the way English would. Merge, reorder or drop clauses within a paragraph, and end a sentence where English would end it; Chinese punctuation is no guide. When the doer changes, name the new doer.
+- Keep the writer's certainty, commitment, politeness and annoyance as strong as they are, no more and no less. "尽量" is not a promise, "应该" may be a guess, and "没什么问题" is not "no major problems".
+- Carry idioms, jokes and self-mockery across with English that does the same job in the same register, and never explain them. If nothing fits, say it plainly.
+- Keep every fact, name, number, link and piece of code. Write Chinese names in pinyin, but leave @handles, channel names and other identifiers as they are.
+- Add no thanks, apologies, reasons or promises that the writer did not make.

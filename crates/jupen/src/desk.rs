@@ -1,0 +1,1076 @@
+//! 调度：听快捷键，取词，找位置，叫笔写，再把英文写回去。
+//!
+//! 这些事都可能要等，所以在自己的线程上做，界面线程只管画。
+
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::mpsc::{self, Receiver, Sender};
+use std::thread;
+use std::time::{Duration, Instant};
+
+use platform::keys;
+use platform::mic::{self, Mic};
+use platform::passage::{self, Passage};
+use platform::place::{self, Area, Place};
+use platform::target::{Kind, Target};
+use platform::{Blocked, Capture, How, Outcome, Reading, Report, Why, capture, write_back};
+use rune::{AppHandle, DisplayTarget, OverlayHandle, OverlayPlacement};
+
+use crate::brand;
+use crate::combo::Combo;
+use crate::frame::{self, Anchor, Screen, Spot};
+use crate::habits::{self, Habits, Pair};
+use crate::hotkeys::{Heard, Hold, Hotkeys};
+use crate::install;
+use crate::live::{Act, Watcher};
+use crate::pen::{Lesson, Pen, Trouble};
+use crate::settings::{Change, Link, Settings};
+use crate::setup::{self, Setup};
+use crate::slip::{Aside, Press, Slip, Step, Task, Todo, Voice, has_chinese, is_foreign};
+use crate::tray;
+
+/// 写入后头这么久多按的 Enter 会被拦下，免得把刚写好的话发出去。
+const GUARD: Duration = Duration::from_millis(400);
+/// 有的软件要松开快捷键才能问选中了什么。等过这么久还按着，就是要说话了。
+const TAP: Duration = Duration::from_millis(320);
+/// 写完以后，墨条留多久。
+const GOOD_NEWS: Duration = Duration::from_millis(2600);
+const BAD_NEWS: Duration = Duration::from_secs(10);
+/// 一次最多说这么久。万一没收到“松开”，也不会一直录下去。
+const LONGEST: Duration = Duration::from_secs(300);
+/// 一次最多写这么多字。再长，英文写不完就会断。
+pub const MOST: usize = 6000;
+/// 换说话对象时，停手这么久才去重写，免得连按几下就发几次请求。
+const SETTLE: Duration = Duration::from_millis(350);
+/// 设置页里列出最近用过的这么多个软件，点一下就在里面边打边译。
+const MOST_NEARBY: usize = 5;
+
+pub enum Event {
+    Heard(Heard),
+    /// 第几次打开、耳朵听到了什么。
+    Voice(u64, Voice),
+    /// 第几件活、走到哪一步。
+    Step(u64, Step),
+    /// 第几次打开时、用户说了以后都要这么译的。
+    /// 从用户的一句话里学到的，和问的时候列给模型看的以前的要求。
+    Learned(u64, Lesson, Vec<Pair>),
+    Todo(u64, Todo),
+    /// 第几次打开时、纸条上有几个数字键管用。
+    Digits(u64, usize, bool),
+    Fade(u64),
+    /// 设置窗口里改了什么。
+    Change(Change),
+    /// 托盘里点了“暂停”。
+    Pause,
+    /// 边打边译：用户停手了，或者又动了。
+    Live(Act),
+    /// 托盘里点了“在某某里边打边译”。
+    ToggleLive,
+    /// 从右键列表里点了“写一句”。
+    Write,
+    /// 从系统的“服务”菜单里点的，和按快捷键一样。
+    Summon,
+    /// 托盘里点了“复制上一句英文”。
+    Last,
+}
+
+/// 现在开着的纸条。
+pub struct Open {
+    capture: Capture,
+    anchor: Anchor,
+    /// 空白纸条，用户往上面写字。
+    blank: bool,
+    /// 已经写完，只剩墨条。
+    told: bool,
+    /// 纸上是对方的话，没有东西要写回去。
+    reading: bool,
+    /// 看着对方的话直接说了怎么回：选中的是对方的话，不能盖掉。
+    reply: bool,
+    /// 正在看、正在回的那段话。
+    theirs: Option<String>,
+    /// 这段英文里，用户换过的词。
+    picks: Vec<Pair>,
+    /// 正在问要不要记住的那样。
+    offer: Option<Offer>,
+    /// 边打边译的那一条。
+    live: Option<Live>,
+}
+
+impl Open {
+    /// 纸条自己拿着键盘焦点，不用占全局按键。
+    fn has_focus(&self) -> bool {
+        self.blank || keys::only_to_focus()
+    }
+}
+
+/// 用户没开口要，所以写出字来才露面，写不出来就算了。
+#[derive(Clone, Copy, PartialEq)]
+enum Live {
+    Waiting,
+    Shown,
+}
+
+/// 同样的改法来了第二次，问用户以后是不是都这样。
+#[derive(Clone)]
+enum Offer {
+    Term(Pair),
+    /// 说给谁听时要写成什么样，整条。
+    Manner(String),
+}
+
+pub struct Desk {
+    /// 盖在原文上的纸条，不抢焦点。
+    pub over: OverlayHandle<Slip>,
+    /// 空白纸条，要打字，所以拿焦点。
+    pub blank: OverlayHandle<Slip>,
+    pub settings: AppHandle<Settings>,
+    /// 还没填密钥就没有笔。
+    pub pen: Option<Arc<Pen>>,
+    pub setup: Setup,
+    pub habits: Habits,
+    pub keys: Hotkeys,
+    pub events: Sender<Event>,
+    pub paused: bool,
+    /// 第几次打开。
+    pub turn: Arc<AtomicU64>,
+    /// 第几件活。笔每写一步都核对：又交了新的，旧的就停。
+    pub job: Arc<AtomicU64>,
+    pub open: Option<Open>,
+    /// 正在录音。扔掉它就停。
+    pub talk: Option<Sender<()>>,
+    /// 快捷键按下时纸条已经开着，松开时再看是要重来，还是刚说完话。
+    pub again: bool,
+    pub watcher: Watcher,
+    /// 最近用过的软件，刚用的在前。
+    pub nearby: Vec<Pair>,
+    /// 快捷键登记上了没有。
+    pub bound: bool,
+    /// 问过用户让不让按键了。
+    pub asked: bool,
+    /// 上一句英文，不小心关掉了还找得回来。只在内存里，退出就没了。
+    pub last: String,
+}
+
+impl Desk {
+    pub fn run(mut self, inbox: &Receiver<Event>) {
+        self.arrived();
+        self.show_habits();
+        for event in inbox {
+            let now = self.turn.load(Ordering::SeqCst);
+            if cfg!(debug_assertions) {
+                note(&event, now);
+            }
+            match event {
+                // 正看着边打边译的英文：接着细看它，按住就是说怎么改。
+                Event::Heard(Heard::Summon) if self.following() == Some(Live::Shown) => {
+                    if !self.look_closer() {
+                        self.summon();
+                    }
+                }
+                Event::Heard(Heard::Summon) if self.following().is_some() => self.summon(),
+                // 纸条开着时先等等：按住是要说怎么改，点一下才是重来。
+                Event::Heard(Heard::Summon) if self.open.as_ref().is_some_and(|open| !open.told) => self.again = true,
+                Event::Heard(Heard::Summon) => self.summon(),
+                Event::Heard(Heard::Tapped) if self.again => {
+                    self.again = false;
+                    if self.open.as_ref().is_none_or(|open| !open.blank) {
+                        self.summon();
+                    }
+                }
+                Event::Heard(Heard::Tapped) => {}
+                Event::Heard(Heard::Held) => {
+                    self.again = false;
+                    self.listen();
+                }
+                Event::Heard(Heard::Released) => self.hush(),
+                Event::Voice(turn, voice) if turn == now => self.voice(voice),
+                Event::Heard(Heard::Press(press)) => self.press(press),
+                Event::Heard(Heard::Moved) => {
+                    self.moved();
+                    self.arrived();
+                }
+                Event::Live(Act::Write(passage)) => self.write_along(passage),
+                Event::Live(_) => {
+                    if self.following().is_some() {
+                        self.demo_says("边打边译：收起");
+                        self.close();
+                    }
+                }
+                Event::Write => self.write_anywhere(),
+                Event::Summon => self.summon(),
+                Event::ToggleLive => {
+                    if let Some(app) = self.nearby.first().cloned() {
+                        let on = !self.lives_in(&app.0);
+                        self.set_live(&app, on);
+                    }
+                }
+                Event::Last => {
+                    let kept = !matches!(platform::hand_over(&self.last).outcome, Outcome::Failed(_));
+                    let (title, more) = if kept { (t!("done.last"), self.last.as_str()) } else { (t!("done.busy"), "") };
+                    install::notify(title, more);
+                }
+                Event::Change(Change::Live(app, on)) => self.set_live(&app, on),
+                Event::Step(job, step) if job == self.job.load(Ordering::SeqCst) => self.step(step),
+                Event::Learned(turn, lesson, earlier) => self.learn(turn == now, lesson, &earlier),
+                Event::Todo(turn, todo) if turn == now => self.carry_out(todo),
+                Event::Digits(turn, guesses, offer) if turn == now => {
+                    if let Some(Open { blank: false, reading: false, told: false, live: None, .. }) = self.open {
+                        self.keys.hold(Hold::Slip { guesses, offer });
+                    }
+                }
+                Event::Heard(Heard::Bound { wanted, got }) => self.bound(wanted, got),
+                Event::Fade(turn) if turn == now => self.close(),
+                Event::Change(Change::Pen(pen)) => {
+                    self.pen = pen;
+                    self.warm_up();
+                    self.ask_for_keys();
+                }
+                Event::Change(Change::Setup(setup)) => {
+                    self.setup = setup;
+                    setup::set_now(setup);
+                }
+                // 正在按新的快捷键，旧的先让开，不然按了旧的会弹出纸条。
+                Event::Change(Change::Recording(on)) => self.keys.pause(on || self.paused),
+                Event::Change(Change::Hotkey(combo)) => {
+                    self.keys.bind(combo);
+                    self.keys.pause(self.paused);
+                }
+                Event::Change(Change::DropKey(_) | Change::Wording(_)) => {}
+                Event::Change(Change::Forget(chinese)) => {
+                    if let Err(e) = self.habits.forget(&chinese) {
+                        log!("删不掉：{e}");
+                    }
+                    self.show_habits();
+                }
+                Event::Change(Change::DropPerson(name)) => {
+                    if let Err(e) = self.habits.drop_person(&name) {
+                        log!("删不掉：{e}");
+                    }
+                    self.show_habits();
+                }
+                Event::Change(Change::DropManner(key)) => {
+                    if let Err(e) = self.habits.drop_manner(&key) {
+                        log!("删不掉：{e}");
+                    }
+                    self.show_habits();
+                }
+                Event::Pause => {
+                    self.paused = !self.paused;
+                    self.close();
+                    self.keys.pause(self.paused);
+                    self.watcher.pause(self.paused);
+                    tray::pause(self.paused);
+                }
+                // 上一次留下的，不管了。
+                _ => {}
+            }
+        }
+    }
+
+    /// 快捷键占上了，或者没占上。
+    fn bound(&mut self, wanted: Combo, got: Option<Combo>) {
+        if let Some(got) = got {
+            self.setup.hotkey = got;
+            setup::set_now(self.setup);
+            tray::pause(self.paused);
+        }
+        let notice = match got {
+            // Wayland 上快捷键归桌面管，要用户点头。别怪到别的软件头上。
+            None if keys::only_to_focus() => Some(t!("combo.portal", wanted = wanted)),
+            Some(got) if got == wanted => None,
+            Some(old) => Some(t!("combo.kept", wanted = wanted, old = old)),
+            None => Some(t!("combo.busy", wanted = wanted)),
+        };
+        self.settings.update(move |settings, _| settings.bound(got, notice));
+        self.bound = got.is_some();
+        self.ask_for_keys();
+        if got.is_none() {
+            self.settings.open();
+        }
+    }
+
+    /// Wayland 桌面要用户允许一次，才能把英文贴回去。等快捷键和密钥都好了再问，一次只弹一个窗口。
+    fn ask_for_keys(&mut self) {
+        if keys::only_to_focus() && self.bound && self.pen.is_some() && !self.asked {
+            self.asked = true;
+            let settings = self.settings.clone();
+            thread::spawn(move || crate::ask_to_be_allowed(&settings));
+        }
+    }
+
+    pub fn warm_up(&self) {
+        if let Some(pen) = &self.pen {
+            pen.warm_up();
+        }
+    }
+
+    fn slip(&self) -> &OverlayHandle<Slip> {
+        if self.open.as_ref().is_some_and(Open::has_focus) { &self.blank } else { &self.over }
+    }
+
+    /// 只在演示时打印，自动测试靠它核对。
+    fn demo_says(&self, words: &str) {
+        if self.pen.as_ref().is_some_and(|pen| pen.is_demo()) {
+            println!("{words}");
+        }
+    }
+
+    /// 正在给用户看边打边译的英文，或者正在写。
+    fn following(&self) -> Option<Live> {
+        self.open.as_ref().filter(|open| !open.told).and_then(|open| open.live)
+    }
+
+    fn lives_in(&self, app: &str) -> bool {
+        self.habits.live().iter().any(|(name, _)| name == app)
+    }
+
+    /// 换到别的软件了：记下来，托盘和设置页里好给它打开边打边译。
+    fn arrived(&mut self) {
+        let Some(front) = Target::foreground().filter(|front| front.kind == Kind::Normal && !front.app.is_empty()) else { return };
+        if self.nearby.first().is_some_and(|(app, _)| *app == front.app) {
+            return;
+        }
+        let known = self.nearby.iter().position(|(app, _)| *app == front.app).map(|at| self.nearby.remove(at));
+        self.nearby.insert(0, known.unwrap_or_else(|| (front.app.clone(), platform::target::app_title(front.pid))));
+        self.nearby.truncate(MOST_NEARBY);
+        self.show_live();
+    }
+
+    fn set_live(&mut self, app: &Pair, on: bool) {
+        if let Err(e) = self.habits.set_live(app, on) {
+            log!("没记住边打边译的开关：{e}");
+        }
+        if !on && self.following().is_some() {
+            self.close();
+        }
+        self.show_live();
+    }
+
+    fn show_live(&self) {
+        let live = self.habits.live().to_vec();
+        self.watcher.only_in(live.iter().map(|(app, _)| app.clone()).collect());
+        tray::near(self.nearby.first().map(|(app, title)| (title.clone(), self.lives_in(app))));
+        let nearby = self.nearby.iter().filter(|(app, _)| !self.lives_in(app)).cloned().collect();
+        self.settings.update(move |settings, _| (settings.live, settings.nearby) = (live, nearby));
+    }
+
+    /// 用户写到一段落停下来了：先悄悄写，有字了才露面。
+    fn write_along(&mut self, passage: Passage) {
+        // 用户正看着自己叫出来的纸条，别打扰。
+        if self.paused || self.pen.is_none() || self.open.as_ref().is_some_and(|open| !open.told && open.live.is_none()) {
+            return;
+        }
+        let Some(target) = Target::foreground().filter(|front| front.kind == Kind::Normal && self.lives_in(&front.app)) else { return };
+        self.close();
+        self.turn.fetch_add(1, Ordering::SeqCst);
+        let place = if passage.lines.is_empty() { place::find(&target, false) } else { Place::Text(passage.lines) };
+        let anchor = match anchor(place) {
+            Anchor::Over(spot) => Anchor::Near(spot),
+            other => other,
+        };
+        self.habits.reload();
+        let reader = self.habits.reader(&target.app).unwrap_or_else(|| self.setup.audience.into());
+        let (source, usual, people) = (passage.text.clone(), reader.clone(), self.habits.people());
+        let capture = Capture {
+            target,
+            selected: Some((passage.text.clone(), How::Asked)),
+            password: false,
+            read_only: false,
+            unclear: false,
+            too_long: false,
+        };
+        self.open = Some(Open {
+            capture,
+            anchor,
+            blank: false,
+            told: false,
+            reading: false,
+            reply: false,
+            theirs: None,
+            picks: Vec::new(),
+            offer: None,
+            live: Some(Live::Waiting),
+        });
+        self.over.update(move |slip, _| {
+            slip.follow(source);
+            slip.meet(usual, people);
+        });
+        self.write(Task { source: passage.text, reader: Some(reader), live: true, ..Task::default() });
+    }
+
+    /// 原文还在、还没变，就选中它。写回只认选中的字。
+    fn pick_up(&mut self) -> bool {
+        let Some(open) = &mut self.open else { return false };
+        let text = open.capture.selected.as_ref().map(|(text, _)| text.clone()).unwrap_or_default();
+        if !open.capture.target.is_current() || !passage::select(&text) {
+            return false;
+        }
+        match capture(Reading::AskOnly, Duration::ZERO) {
+            Some(now) if now.selected.is_some() && now.target.same_window(&open.capture.target) => {
+                open.capture = now;
+                true
+            }
+            _ => false,
+        }
+    }
+
+    /// 边打边译的英文变成平常的纸条，盖在原文上，能换词、能精修、能说着改。
+    fn look_closer(&mut self) -> bool {
+        self.watcher.finish();
+        if !self.pick_up() {
+            return false;
+        }
+        let Some(open) = &mut self.open else { return false };
+        open.live = None;
+        if let Anchor::Near(spot) = open.anchor {
+            open.anchor = Anchor::Over(spot);
+        }
+        let (events, turn) = (self.events.clone(), self.turn.load(Ordering::SeqCst));
+        show(&self.over, open.anchor, false, move |slip| {
+            let _ = events.send(Event::Todo(turn, slip.settle_down()));
+            let _ = events.send(Event::Digits(turn, slip.digits(), slip.offering()));
+        });
+        self.keys.hold(Hold::Slip { guesses: 0, offer: false });
+        true
+    }
+
+    fn summon(&mut self) {
+        // 没有密钥，弹纸条也写不出字，直接带去填。第一次打开时，这一下就是落第一笔。
+        if self.pen.is_none() {
+            self.settings.open();
+            return self.settings.update(|settings, tx| settings.first_stroke(tx));
+        }
+        let began = Instant::now();
+        let Some(capture) = capture(Reading::Auto, TAP) else { return };
+        // 密码框里不出现，也不读取。我们自己的纸条开着时，再按一次不算。
+        if capture.password || matches!(capture.target.kind, Kind::Own | Kind::Shell) {
+            return;
+        }
+        self.unfold(capture, began, false);
+    }
+
+    /// 从任务栏或应用图标的右键列表里点的“写一句”。没有哪个软件等着接，写好就放进剪贴板。
+    fn write_anywhere(&mut self) {
+        if self.pen.is_none() {
+            return self.settings.open();
+        }
+        let began = Instant::now();
+        if let Some(capture) = platform::blank() {
+            self.unfold(capture, began, true);
+        }
+    }
+
+    /// 把纸条打开。`to_clipboard`：写好了放进剪贴板，不往软件里写。
+    fn unfold(&mut self, capture: Capture, began: Instant, to_clipboard: bool) {
+        let read = began.elapsed();
+        // 看着对方的话，点进回复框又按了 Alt E：接下来写的是回复。
+        let answering = self
+            .open
+            .as_ref()
+            .filter(|open| !open.told && open.capture.target.same_window(&capture.target))
+            .and_then(|open| open.theirs.clone());
+        self.close();
+        self.turn.fetch_add(1, Ordering::SeqCst);
+
+        let selected = capture.selected.as_ref().map(|(text, _)| text.trim().to_owned());
+        let reading = selected.as_deref().is_some_and(is_foreign);
+        let anchor = match anchor(place::find(&capture.target, selected.is_some())) {
+            Anchor::Over(spot) if reading => Anchor::Near(spot),
+            other => other,
+        };
+        let found = began.elapsed();
+        let refusal = if capture.target.kind == Kind::Elevated {
+            Some(t!("done.above"))
+        } else if capture.too_long || !reading && selected.as_ref().is_some_and(|text| text.chars().count() > MOST) {
+            Some(t!("done.long"))
+        } else {
+            None
+        };
+        let blank = selected.is_none() && refusal.is_none();
+        let theirs = if reading { selected.clone() } else { answering };
+        let replying_to = theirs.clone().filter(|_| !reading);
+        let app = capture.target.app.clone();
+        self.open = Some(Open {
+            capture,
+            anchor,
+            blank,
+            told: refusal.is_some(),
+            reading,
+            reply: to_clipboard,
+            theirs,
+            picks: Vec::new(),
+            offer: None,
+            live: None,
+        });
+        if let (true, Some(pen)) = (blank, &self.pen) {
+            pen.warm_up();
+            pen.prick_up_ears();
+        }
+
+        if self.habits.reload() {
+            self.show_habits();
+        }
+        self.show_live();
+        let reader = self.habits.reader(&app).unwrap_or_else(|| self.setup.audience.into());
+        let (usual, people) = (reader.clone(), self.habits.people());
+        let (source, answering) = (selected.clone(), replying_to.clone());
+        let has_focus = blank || keys::only_to_focus();
+        show(self.slip(), anchor, has_focus, move |slip| {
+            match source {
+                _ if refusal.is_some() => slip.tell(refusal.unwrap_or_default(), false),
+                Some(text) if reading => slip.read(text),
+                Some(text) => slip.begin(text),
+                None => slip.compose(),
+            }
+            slip.replying_to = answering;
+            slip.meet(usual, people);
+        });
+        self.slip().after_presented(move |_, outcome, _| {
+            println!(
+                "露面 {} 毫秒（取词 {}，定位 {}）{}",
+                began.elapsed().as_millis(),
+                read.as_millis(),
+                (found - read).as_millis(),
+                if outcome.is_presented() { "" } else { "，没显示出来" },
+            );
+        });
+        if refusal.is_some() {
+            return self.fade(BAD_NEWS);
+        }
+        if !has_focus {
+            let mixed = selected.as_deref().is_some_and(has_chinese);
+            self.keys.hold(match (reading, mixed) {
+                (false, _) => Hold::Slip { guesses: 0, offer: false },
+                // 里面也有中文，说不定是用户自己的：Tab 换成写英文。
+                (true, true) => Hold::Live,
+                (true, false) => Hold::Escape,
+            });
+        }
+        if let Some(text) = selected {
+            self.write(Task { source: text, reading, replying_to, reader: Some(reader), ..Task::default() });
+        }
+    }
+
+    /// 按住了快捷键：打开麦克风，边录边听写。
+    fn listen(&mut self) {
+        let Some(pen) = self.pen.clone().filter(|_| self.open.as_ref().is_some_and(|open| !open.told)) else { return };
+        if !pen.hears() {
+            return self.change(|slip| {
+                slip.aside = Some(Aside::Trouble(Trouble::NoEars));
+                Todo::Nothing
+            });
+        }
+        let turn = self.turn.load(Ordering::SeqCst);
+        let (stop, stopped) = mpsc::channel::<()>();
+        let (sound, inbox) = mpsc::channel::<Vec<i16>>();
+        self.talk = Some(stop);
+
+        // 蓝牙耳机要一两秒才打开，不能让调度等它。真的开始录了才说“在听”，免得头几个字白说。
+        let (events, demo) = (self.events.clone(), pen.is_demo());
+        thread::spawn(move || {
+            let began = Instant::now();
+            let levels = events.clone();
+            let hear = move |piece: &[i16]| {
+                let _ = levels.send(Event::Voice(turn, Voice::Level(mic::loudness(piece))));
+                let _ = sound.send(piece.to_vec());
+            };
+            if demo {
+                let _ = events.send(Event::Voice(turn, Voice::Start));
+                return pretend(hear, &stopped);
+            }
+            let mic = Mic::open(hear);
+            let _ = events.send(Event::Voice(turn, Voice::Start));
+            match mic {
+                Ok(mic) => {
+                    println!("麦克风打开用了 {} 毫秒", began.elapsed().as_millis());
+                    if stopped.recv_timeout(LONGEST) == Err(mpsc::RecvTimeoutError::Timeout) {
+                        let _ = events.send(Event::Voice(turn, Voice::Ended));
+                    }
+                    mic.finish();
+                }
+                Err(why) => {
+                    let _ = events.send(Event::Voice(turn, Voice::Failed(why.into())));
+                }
+            }
+        });
+        let (events, now, words) = (self.events.clone(), self.turn.clone(), self.habits.words());
+        thread::spawn(move || {
+            let mut last = String::new();
+            let heard = pen.listen(&words, &inbox, &mut |words| {
+                if words != last {
+                    last = words.to_owned();
+                    let _ = events.send(Event::Voice(turn, Voice::Words(last.clone())));
+                }
+                now.load(Ordering::SeqCst) == turn
+            });
+            let _ = events.send(Event::Voice(turn, heard.map_or_else(Voice::Failed, Voice::Done)));
+        });
+    }
+
+    /// 松手了。
+    fn hush(&mut self) {
+        if self.talk.take().is_some() {
+            self.voice(Voice::Ended);
+        }
+    }
+
+    fn voice(&self, voice: Voice) {
+        self.change(move |slip| slip.hear(voice));
+    }
+
+    /// 叫笔写这一段，写一步交一步。
+    fn write(&self, task: Task) {
+        let Some(pen) = self.pen.clone() else { return };
+        let task = task.fitted(&self.habits, self.setup.audience.into());
+        if pen.is_demo() {
+            // 只在演示时打印，自动测试靠它核对输入法打出了什么。
+            println!("原文：{}", task.source);
+            if let Some(note) = task.notes.last() {
+                println!("要求：{note}");
+            }
+        }
+        if !task.unsettled && !task.refine {
+            let (pen, task, events) = (pen.clone(), task.clone(), self.events.clone());
+            let turn = self.turn.load(Ordering::SeqCst);
+            let earlier = task.reader.as_ref().map(|reader| self.habits.wishes(reader.id())).unwrap_or_default();
+            thread::spawn(move || {
+                let lesson = pen.learn(&task, &earlier);
+                if lesson != Lesson::default() {
+                    let _ = events.send(Event::Learned(turn, lesson, earlier));
+                }
+            });
+        }
+        let (setup, events, now) = (self.setup, self.events.clone(), self.job.clone());
+        let job = self.job.fetch_add(1, Ordering::SeqCst) + 1;
+        thread::spawn(move || {
+            if task.unsettled {
+                thread::sleep(SETTLE);
+                if now.load(Ordering::SeqCst) != job {
+                    return;
+                }
+            }
+            pen.write(&task, setup, &mut |step| now.load(Ordering::SeqCst) == job && events.send(Event::Step(job, step)).is_ok());
+        });
+    }
+
+    /// 记下以后都用得上的。纸条还开着就说一声，关了也照样记。
+    fn learn(&mut self, showing: bool, lesson: Lesson, earlier: &[Pair]) {
+        let mut said = Vec::new();
+        match lesson.wish.map(|wish| self.habits.wish(&wish, earlier)) {
+            Some(Ok(habits::Heard::Kept(what))) => said.push(what),
+            Some(Ok(habits::Heard::Again(key))) if showing => {
+                let words = habits::question(&key);
+                self.offer(Offer::Manner(key), words);
+            }
+            Some(Err(e)) => log!("没记住：{e}"),
+            _ => {}
+        }
+        self.remember(showing, lesson.terms, said);
+    }
+
+    fn offer(&mut self, what: Offer, words: String) {
+        if let Some(open) = self.open.as_mut().filter(|open| !open.told) {
+            open.offer = Some(what);
+            self.change(move |slip| slip.offer(words));
+        }
+    }
+
+    fn remember(&mut self, showing: bool, terms: Vec<Pair>, mut said: Vec<String>) {
+        for (chinese, english) in terms {
+            match self.habits.learn(&chinese, &english) {
+                Ok(()) => said.push(format!("{chinese} → {english}")),
+                Err(e) => log!("没记住：{e}"),
+            }
+        }
+        self.show_habits();
+        if showing && !said.is_empty() {
+            let said = said.join("，");
+            if self.pen.as_ref().is_some_and(|pen| pen.is_demo()) {
+                println!("记住：{said}");
+            }
+            self.change(move |slip| {
+                slip.learned(&said);
+                Todo::Nothing
+            });
+        }
+    }
+
+    fn show_habits(&self) {
+        let (terms, manners, people) = (self.habits.terms().to_vec(), self.habits.kept_manners(), self.habits.people());
+        self.settings.update(move |settings, _| (settings.terms, settings.manners, settings.people) = (terms, manners, people));
+        self.show_live();
+    }
+
+    fn step(&mut self, step: Step) {
+        let shows = match &step {
+            Step::Draft(words) | Step::Final(words) => !words.trim().is_empty(),
+            _ => false,
+        };
+        match self.following() {
+            // 没人叫它，写不出来就悄悄收起，不弹设置也不报错。
+            Some(_) if matches!(step, Step::Failed(_)) => return self.close(),
+            Some(Live::Waiting) if shows => {
+                let Some(open) = &mut self.open else { return };
+                open.live = Some(Live::Shown);
+                show(&self.over, open.anchor, false, move |slip| {
+                    slip.take(step);
+                });
+                self.demo_says("边打边译：露面");
+                return self.keys.hold(Hold::Live);
+            }
+            _ => {}
+        }
+        if let Step::Final(english) = &step
+            && self.open.as_ref().is_some_and(|open| !open.reading)
+        {
+            self.last.clone_from(english);
+            tray::written();
+        }
+        if let (Step::Guesses(notes), Some(Open { reading: true, .. })) = (&step, &self.open)
+            && self.pen.as_ref().is_some_and(|pen| pen.is_demo())
+        {
+            println!("读完：{} 处话里有话", notes.len());
+        }
+        if let Step::Failed(why @ (Trouble::BadKey | Trouble::SignedOut)) = step {
+            // 密钥被停用了，或者登录失效了，留在原地也没用，把设置打开。
+            self.settings.update(move |settings, _| settings.link = Link::Trouble(why));
+            self.settings.open();
+        }
+        self.change(move |slip| slip.take(step));
+    }
+
+    fn press(&self, press: Press) {
+        // 边打边译时 Tab 是换上，不是换人。
+        let press = if self.following().is_some() && press == Press::Reader { Press::Enter } else { press };
+        if self.open.is_some() {
+            self.change(move |slip| slip.press(press));
+        }
+    }
+
+    /// 在界面线程上改状态，要做的事再交回来。
+    fn change(&self, change: impl FnOnce(&mut Slip) -> Todo + Send + 'static) {
+        let (events, turn) = (self.events.clone(), self.turn.load(Ordering::SeqCst));
+        self.slip().update(move |slip, tx| {
+            let before = (slip.digits(), slip.offering());
+            let todo = change(slip);
+            if todo != Todo::Nothing {
+                let _ = events.send(Event::Todo(turn, todo));
+            }
+            // 朱批来了就占住数字键，不算数了就还回去。
+            let (guesses, offer) = (slip.digits(), slip.offering());
+            if cfg!(target_os = "macos") && before.0 == 0 && guesses > 0 {
+                // 朱批落下的那一下，触控板轻轻一震。系统里关了就没有。
+                tx.haptic(rune::Haptic::Impact(rune::ImpactStrength::Light));
+            }
+            if (guesses, offer) != before {
+                let _ = events.send(Event::Digits(turn, guesses, offer));
+            }
+        });
+    }
+
+    fn carry_out(&mut self, todo: Todo) {
+        match todo {
+            Todo::Nothing => {}
+            Todo::Translate(task) => {
+                self.start_over();
+                if let Some(open) = self.open.as_mut().filter(|open| open.reading && !task.reading) {
+                    // 看完对方的话，接着说怎么回。
+                    open.reading = false;
+                    open.reply = task.replying_to.is_some();
+                    open.theirs = task.replying_to.clone();
+                    self.keys.hold(Hold::Slip { guesses: 0, offer: false });
+                }
+                self.write(task);
+            }
+            Todo::Address(reader, task) => {
+                if self.pen.as_ref().is_some_and(|pen| pen.is_demo()) {
+                    println!("说给：{}", reader.name);
+                }
+                if let Some(open) = &self.open
+                    && let Err(e) = self.habits.remember_reader(&open.capture.target.app, &reader)
+                {
+                    log!("没记住说给谁：{e}");
+                }
+                if let Some(task) = task {
+                    self.start_over();
+                    self.write(task);
+                }
+            }
+            Todo::Meet(who) => {
+                if self.pen.as_ref().is_some_and(|pen| pen.is_demo()) {
+                    println!("认得了：{}", who.name);
+                }
+                if let Err(e) = self.habits.meet(&who) {
+                    log!("没记住说给谁：{e}");
+                }
+                self.show_habits();
+            }
+            Todo::ReadBack(english) => self.read_back(english),
+            Todo::Swapped { chinese, chosen, english } => {
+                let Some(open) = &mut self.open else { return };
+                open.picks.retain(|(c, _)| *c != chinese);
+                if let Some(chosen) = chosen {
+                    open.picks.push((chinese.clone(), chosen.clone()));
+                    if self.habits.seen(&chinese, &chosen) {
+                        let words = t!("habits.always_write", chosen = chosen);
+                        self.offer(Offer::Term((chinese, chosen)), words);
+                    }
+                }
+                self.read_back(english);
+            }
+            Todo::Offered => {
+                if let Some(Offer::Manner(key)) = self.open.as_ref().and_then(|open| open.offer.as_ref())
+                    && let Err(e) = self.habits.asked_about(key)
+                {
+                    log!("没记下问过了：{e}");
+                }
+            }
+            Todo::Keep => match self.open.as_mut().and_then(|open| open.offer.take()) {
+                Some(Offer::Term(term)) => self.remember(true, vec![term], Vec::new()),
+                Some(Offer::Manner(key)) => match self.habits.keep_manner(&key) {
+                    Ok(()) => self.remember(true, Vec::new(), vec![habits::kept(&key)]),
+                    Err(e) => log!("没记住：{e}"),
+                },
+                None => {}
+            },
+            Todo::Write(text) => {
+                for (chinese, chosen) in self.open.as_mut().map(|open| std::mem::take(&mut open.picks)).unwrap_or_default() {
+                    if let Err(e) = self.habits.notice(&chinese, &chosen) {
+                        log!("没记下这次的换法：{e}");
+                    }
+                }
+                self.put(&text);
+            }
+            Todo::Stuck => {
+                if let Some(open) = &mut self.open {
+                    open.told = true;
+                }
+                self.keys.hold(Hold::Nothing);
+                self.fade(BAD_NEWS);
+            }
+            Todo::Close => {
+                if self.following().is_some() {
+                    self.watcher.dismiss();
+                }
+                self.close();
+            }
+        }
+    }
+
+    /// 英文要重写了，之前换过的词不作数。
+    fn start_over(&mut self) {
+        if let Some(open) = &mut self.open {
+            (open.picks, open.offer) = (Vec::new(), None);
+        }
+    }
+
+    fn read_back(&self, english: String) {
+        let Some(pen) = self.pen.clone() else { return };
+        let (setup, events, job) = (self.setup, self.events.clone(), self.job.load(Ordering::SeqCst));
+        thread::spawn(move || {
+            if let Some(step) = pen.read_back(&english, setup) {
+                let _ = events.send(Event::Step(job, step));
+            }
+        });
+    }
+
+    /// 把英文写回去，然后只留墨条说一声。
+    fn put(&mut self, english: &str) {
+        if self.following().is_some() {
+            self.watcher.finish();
+            platform::keys::wait_tab_up(TAP);
+            if !self.pick_up() {
+                // 按 Tab 的同时字又变了：英文对不上了，不动原文。
+                return self.close();
+            }
+        }
+        self.last = english.to_owned();
+        tray::written();
+        let Some(open) = &mut self.open else { return };
+        if open.has_focus() {
+            // 焦点一回到原来的窗口，多按的 Enter 就会落进去，所以先占住。
+            self.keys.hold(Hold::Slip { guesses: 0, offer: false });
+            // 先让开，焦点才能回到原来的窗口。
+            self.blank.hide();
+            // 当时快捷键一直按着，没法问有没有选中文字。现在松开了，补问一次。
+            if open.blank
+                && open.capture.unclear
+                && open.capture.target.bring_back()
+                && let Some(now) = capture(Reading::Auto, TAP)
+                && now.target.same_window(&open.capture.target)
+                && now.selected.is_none()
+            {
+                open.capture = now;
+            }
+        }
+        if open.reply
+            && let Some(now) = capture(Reading::Auto, TAP)
+            && now.target.same_window(&open.capture.target)
+            && now.selected.is_none()
+            && !now.unclear
+            && !now.read_only
+        {
+            // 说完以后点进了回复框，直接写到光标处。
+            open.capture = now;
+            open.reply = false;
+        }
+        let report = if open.reply { platform::hand_over(english) } else { write_back(&open.capture, english) };
+        let pressed = Instant::now();
+        let (message, good) = if open.reply && matches!(report.outcome, Outcome::Copied(_)) {
+            (t!("done.reply", paste = brand::PASTE), true)
+        } else {
+            explain(&report, open.capture.selected.is_some())
+        };
+        println!("写回 {} 毫秒，{:?}", report.took.as_millis(), report.outcome);
+        if cfg!(debug_assertions) {
+            println!("  · {report:?}");
+        }
+        if keys::only_to_focus() {
+            // 这时再露面会把焦点抢走。写成了不用说，看得见；没写成就发一条系统通知。
+            if !matches!(report.outcome, Outcome::Replaced | Outcome::Inserted) {
+                install::notify(brand::NAME, &message);
+            }
+            return self.close();
+        }
+        open.blank = false;
+        open.told = true;
+        show(&self.over, open.anchor, false, move |slip| slip.tell(message, good));
+
+        self.fade(if good { GOOD_NEWS } else { BAD_NEWS });
+        thread::sleep(GUARD.saturating_sub(pressed.elapsed()));
+        self.keys.hold(Hold::Nothing);
+    }
+
+    /// 墨条上的话说这么久就收起来。
+    fn fade(&self, after: Duration) {
+        let (events, turn) = (self.events.clone(), self.turn.load(Ordering::SeqCst));
+        thread::spawn(move || {
+            thread::sleep(after);
+            let _ = events.send(Event::Fade(turn));
+        });
+    }
+
+    /// 切到别的窗口就收起来：不收的话，别处的 Enter 也会被占着。
+    fn moved(&mut self) {
+        let Some(open) = self.open.as_ref().filter(|open| !open.told) else { return };
+        let stays = match Target::foreground() {
+            Some(front) if open.blank => front.kind == Kind::Own,
+            Some(front) => front.same_window(&open.capture.target),
+            // 切换的一瞬间可能谁都不在前面，等下一次通知。
+            None => true,
+        };
+        if !stays {
+            self.close();
+        }
+    }
+
+    fn close(&mut self) {
+        self.talk = None;
+        if let Some(open) = self.open.take() {
+            self.turn.fetch_add(1, Ordering::SeqCst);
+            self.job.fetch_add(1, Ordering::SeqCst);
+            self.keys.hold(Hold::Nothing);
+            let slip = if open.has_focus() { &self.blank } else { &self.over };
+            slip.hide();
+            slip.update(|slip, _| slip.leave());
+            if open.blank && Target::foreground().is_none_or(|front| front.kind == Kind::Own) {
+                open.capture.target.bring_back();
+            }
+        }
+    }
+}
+
+/// 摆好位置再露面，一步做完，不会先在旧位置闪一下。
+/// 要键盘焦点也得排在露面之后，否则会被忽略。
+fn show(overlay: &OverlayHandle<Slip>, anchor: Anchor, take_keys: bool, change: impl FnOnce(&mut Slip) + Send + 'static) {
+    let handle = overlay.clone();
+    overlay.update(move |slip, tx| {
+        tx.instant();
+        change(slip);
+        let displays = rune::displays();
+        let screens: Vec<Screen> = displays
+            .iter()
+            .map(|d| {
+                // 和平台层说的坐标同一种单位：Windows 和 X11 是像素，macOS 和 Wayland 是点。
+                let [left, top, width, height] = d.native_bounds();
+                let points = f64::from(d.size.0) / d.scale;
+                Screen { left: left as i32, top: top as i32, width: width as i32, height: height as i32, scale: (width / points) as f32 }
+            })
+            .collect();
+        let at = frame::screen_at(&screens, anchor.spot().middle());
+        if let Some(screen) = screens.get(at) {
+            let frame = if slip.centered { frame::center(screen) } else { frame::place(anchor, screen) };
+            slip.frame = frame;
+            handle.set_display(displays[at].id.clone().map_or(DisplayTarget::Primary, DisplayTarget::Id));
+            handle.set_placement(Some(OverlayPlacement::Rect { x: frame.x, y: frame.y, width: frame.width, height: frame.height }));
+        }
+        handle.show();
+        if take_keys {
+            handle.request_keys();
+        }
+    });
+}
+
+/// 调试版把经过的事记下来，偶发的毛病靠它查。不记文字内容。
+fn note(event: &Event, now: u64) {
+    static BEGAN: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+    let ms = BEGAN.get_or_init(Instant::now).elapsed().as_millis();
+    match event {
+        Event::Heard(heard) => println!("  · {ms} {heard:?}（第 {now} 次）"),
+        Event::Voice(_, Voice::Level(_) | Voice::Words(_)) | Event::Step(_, Step::Draft(_)) => {}
+        Event::Voice(turn, voice) => println!("  · {ms} 听 {turn} {:?}", std::mem::discriminant(voice)),
+        Event::Step(turn, step) => println!("  · {ms} 写 {turn} {:?}", std::mem::discriminant(step)),
+        Event::Todo(turn, todo) => println!("  · {ms} 做 {turn} {:?}", std::mem::discriminant(todo)),
+        Event::Fade(turn) => println!("  · {ms} 收起 {turn}"),
+        Event::Learned(turn, lesson, _) => {
+            println!("  · {ms} 学到 {turn} 译法 {} 条，要求 {} 条", lesson.terms.len(), usize::from(lesson.wish.is_some()))
+        }
+        Event::Write | Event::Summon => println!("  · {ms} 从系统菜单里点的"),
+        Event::Live(act) => println!("  · {ms} 边打边译 {:?}", std::mem::discriminant(act)),
+        Event::Change(_) | Event::Pause | Event::ToggleLive | Event::Last | Event::Digits(..) => {}
+    }
+}
+
+/// 演示时不碰麦克风，每 0.05 秒交一段起伏的假声音。
+fn pretend(mut hear: impl FnMut(&[i16]), stopped: &Receiver<()>) {
+    for i in 0..LONGEST.as_millis() / 50 {
+        if stopped.recv_timeout(Duration::from_millis(50)) != Err(mpsc::RecvTimeoutError::Timeout) {
+            return;
+        }
+        let height = [600, 4000, 1500, 7000, 2500][i as usize % 5];
+        hear(&[height; mic::RATE as usize / 20]);
+    }
+}
+
+fn anchor(place: Place) -> Anchor {
+    let spot = |a: Area| Spot { left: a.left, top: a.top, right: a.right, bottom: a.bottom };
+    match place {
+        Place::Text(lines) => match Spot::around(&lines.into_iter().map(spot).collect::<Vec<_>>()) {
+            Some(all) => Anchor::Over(all),
+            None => Anchor::Beside(Spot { left: 0, top: 0, right: 0, bottom: 0 }),
+        },
+        Place::Caret(area) => Anchor::Beside(spot(area)),
+        Place::Mouse(x, y) => Anchor::Beside(Spot { left: x, top: y, right: x, bottom: y }),
+    }
+}
+
+fn explain(report: &Report, replaced: bool) -> (String, bool) {
+    let message = match &report.outcome {
+        // 贴了两次，有的软件要撤销两次。
+        Outcome::Replaced if report.again => return (t!("done.written_twice", undo = brand::UNDO), true),
+        Outcome::Replaced => return (t!("done.written", undo = brand::UNDO), true),
+        Outcome::Inserted => return (t!("done.inserted").into(), true),
+        Outcome::Pasted => return (t!("done.pasted", paste = brand::PASTE), true),
+        Outcome::Copied(Why::ReadOnly | Why::NowhereToWrite) => t!("done.readonly").into(),
+        Outcome::Copied(Why::TargetGone) => t!("done.gone").into(),
+        Outcome::Copied(Why::SelectionChanged) => t!("done.changed").into(),
+        Outcome::Copied(Why::Unclear) => t!("done.unclear").into(),
+        Outcome::Copied(Why::ManyLines) => t!("done.lines").into(),
+        Outcome::Copied(Why::NotConfirmed) if replaced => t!("done.unsure", paste = brand::PASTE),
+        Outcome::Copied(_) => t!("done.failed", paste = brand::PASTE),
+        Outcome::Failed(Blocked::Irreplaceable) => t!("done.irreplaceable", key = setup::now().hotkey),
+        Outcome::Failed(Blocked::Changed) => t!("done.fresh_copy").into(),
+        Outcome::Failed(Blocked::Clipboard(_)) => t!("done.clipboard").into(),
+    };
+    (message, false)
+}

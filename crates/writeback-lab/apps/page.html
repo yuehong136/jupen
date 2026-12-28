@@ -1,0 +1,48 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>朱批写回测试</title>
+<style>body{font:16px sans-serif;margin:16px}section{margin:0 0 10px}textarea,input,[contenteditable],.box{width:600px;min-height:24px;border:1px solid #999;display:block}.cm,.mo{height:60px}</style>
+<div id="all"></div>
+<script type="module">
+const TEXT = '你好，这个需求下周上线，麻烦你看一下。谢谢！'
+const all = document.querySelector('#all')
+const add = (name, html) => { const s = document.createElement('section'); s.innerHTML = `<small>${name}</small>${html}`; all.append(s); return s.lastElementChild }
+// 每个输入框：拿到焦点的元素、选中一段、读出全文
+window.fields = {}
+window.problems = {}
+const plain = (name, html) => { const el = add(name, html); el.value = TEXT; fields[name] = {
+  set: (from, to) => { el.value = TEXT; el.focus(); el.setSelectionRange(from, to) }, get: () => el.value, picked: () => el.value.slice(el.selectionStart, el.selectionEnd) } }
+plain('textarea', '<textarea rows=2></textarea>')
+plain('input', '<input>')
+plain('只读', '<textarea rows=2 readonly></textarea>')
+plain('密码', '<input type=password>')
+const range = (root, from, to) => { // 按字数在富文本里选一段
+  const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT), r = document.createRange(); let n = 0, node
+  while (node = walk.nextNode()) { const end = n + node.length
+    if (from >= n && from <= end) r.setStart(node, from - n)
+    if (to >= n && to <= end) { r.setEnd(node, to - n); break }
+    n = end }
+  const s = getSelection(); s.removeAllRanges(); s.addRange(r) }
+const rich = (name, root, get, reset) => fields[name] = { set: async (from, to) => { await reset?.(); root().focus(); await new Promise(r => setTimeout(r, 60)); range(root(), from, to); await new Promise(r => setTimeout(r, 60)) }, get, picked: () => String(getSelection()) }
+const ce = add('contenteditable', `<div contenteditable>${TEXT}</div>`)
+rich('contenteditable', () => ce, () => ce.innerText, () => { ce.textContent = TEXT })
+const p = add('不能编辑的网页文字', `<p class=box tabindex=0>${TEXT}</p>`)
+rich('不能编辑的网页文字', () => p, () => p.innerText)
+const load = async (name, make) => { try { await make() } catch (e) { problems[name] = String(e) } }
+const from = 'https://esm.sh/'
+await Promise.all([
+  load('ProseMirror', async () => { const [{ Editor }, { default: Kit }] = await Promise.all([import(from + '@tiptap/core'), import(from + '@tiptap/starter-kit')])
+    const e = new Editor({ element: add('ProseMirror', '<div class=box></div>'), extensions: [Kit], content: `<p>${TEXT}</p>` })
+    rich('ProseMirror', () => e.view.dom, () => e.getText({ blockSeparator: '\n' }), () => e.commands.setContent(`<p>${TEXT}</p>`)) }),
+  load('Quill', async () => { const { default: Quill } = await import(from + 'quill')
+    const q = new Quill(add('Quill', '<div class=box></div>')); rich('Quill', () => q.root, () => q.getText(), () => q.setText(TEXT)) }),
+  load('Lexical', async () => { const v = '?deps=lexical'; const [L, P, H] = await Promise.all([import(from + 'lexical'), import(from + '@lexical/plain-text'), import(from + '@lexical/history')])
+    const el = add('Lexical', '<div class=box contenteditable></div>'), e = L.createEditor({ onError: x => problems.Lexical = String(x) }); e.setRootElement(el); P.registerPlainText(e); H.registerHistory(e, H.createEmptyHistoryState(), 300)
+    const reset = () => new Promise(done => e.update(() => { const r = L.$getRoot(); r.clear(); r.append(L.$createParagraphNode().append(L.$createTextNode(TEXT))) }, { onUpdate: done }))
+    await reset(); rich('Lexical', () => el, () => e.getEditorState().read(() => L.$getRoot().getTextContent()), reset) }),
+  load('CodeMirror', async () => { const { basicSetup, EditorView } = await import(from + 'codemirror')
+    const v = new EditorView({ doc: TEXT, extensions: [basicSetup], parent: add('CodeMirror', '<div class="box cm"></div>') })
+    fields.CodeMirror = { set: (a, b) => { v.dispatch({ changes: { from: 0, to: v.state.doc.length, insert: TEXT } }); v.focus(); v.dispatch({ selection: { anchor: a, head: b } }) }, get: () => v.state.doc.toString(), picked: () => { const s = v.state.selection.main; return v.state.sliceDoc(s.from, s.to) } } }),
+])
+window.ready = true
+</script>

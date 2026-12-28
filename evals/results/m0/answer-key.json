@@ -1,0 +1,1461 @@
+{
+ "sheet": "d942678b383e",
+ "systems": {
+  "ours-sol": {
+   "label": "我们的提示词 + gpt-6.2-sol",
+   "kind": "openai",
+   "model": "gpt-6.2-sol",
+   "prompt": "intent"
+  },
+  "ours-terra": {
+   "label": "我们的提示词 + gpt-6.1-terra",
+   "kind": "openai",
+   "model": "gpt-6.1-terra",
+   "prompt": "intent"
+  },
+  "plain-sol": {
+   "label": "普通翻译提示词 + gpt-6.2-sol",
+   "kind": "openai",
+   "model": "gpt-6.2-sol",
+   "prompt": "plain"
+  }
+ },
+ "scenes": {
+  "email-11": "email",
+  "social-05": "social",
+  "chat-16": "chat",
+  "github-22": "github",
+  "social-30": "social",
+  "github-10": "github",
+  "chat-15": "chat",
+  "email-23": "email",
+  "social-04": "social",
+  "github-23": "github",
+  "email-15": "email",
+  "chat-09": "chat",
+  "github-21": "github",
+  "email-05": "email",
+  "chat-07": "chat",
+  "social-26": "social",
+  "github-30": "github",
+  "email-08": "email",
+  "chat-23": "chat",
+  "social-07": "social",
+  "email-12": "email",
+  "github-05": "github",
+  "social-25": "social",
+  "chat-28": "chat",
+  "chat-20": "chat",
+  "email-10": "email",
+  "social-22": "social",
+  "github-08": "github",
+  "chat-24": "chat",
+  "social-16": "social",
+  "email-22": "email",
+  "github-09": "github",
+  "email-26": "email",
+  "social-21": "social",
+  "chat-02": "chat",
+  "github-13": "github",
+  "github-04": "github",
+  "email-16": "email",
+  "chat-06": "chat",
+  "social-09": "social",
+  "github-03": "github",
+  "social-24": "social",
+  "email-04": "email",
+  "chat-22": "chat",
+  "social-27": "social",
+  "email-14": "email",
+  "chat-14": "chat",
+  "github-17": "github",
+  "chat-01": "chat",
+  "email-28": "email",
+  "github-26": "github",
+  "social-14": "social",
+  "chat-03": "chat",
+  "github-25": "github",
+  "email-03": "email",
+  "social-20": "social",
+  "github-29": "github",
+  "chat-05": "chat",
+  "email-02": "email",
+  "social-03": "social",
+  "social-01": "social",
+  "chat-17": "chat",
+  "github-18": "github",
+  "email-06": "email",
+  "github-11": "github",
+  "email-18": "email",
+  "social-13": "social",
+  "chat-30": "chat",
+  "github-24": "github",
+  "social-08": "social",
+  "chat-08": "chat",
+  "email-29": "email",
+  "chat-21": "chat",
+  "social-17": "social",
+  "email-07": "email",
+  "github-06": "github",
+  "social-12": "social",
+  "chat-27": "chat",
+  "email-19": "email",
+  "github-14": "github",
+  "chat-25": "chat",
+  "email-27": "email",
+  "github-01": "github",
+  "social-11": "social",
+  "github-16": "github",
+  "social-19": "social",
+  "chat-18": "chat",
+  "email-09": "email",
+  "social-10": "social",
+  "github-28": "github",
+  "chat-10": "chat",
+  "email-01": "email",
+  "email-13": "email",
+  "chat-04": "chat",
+  "github-15": "github",
+  "social-29": "social",
+  "github-02": "github",
+  "social-15": "social",
+  "email-20": "email",
+  "chat-12": "chat",
+  "chat-11": "chat",
+  "email-21": "email",
+  "social-23": "social",
+  "github-19": "github",
+  "email-30": "email",
+  "github-27": "github",
+  "chat-29": "chat",
+  "social-06": "social",
+  "chat-19": "chat",
+  "email-24": "email",
+  "social-18": "social",
+  "github-20": "github",
+  "email-25": "email",
+  "github-12": "github",
+  "chat-26": "chat",
+  "social-02": "social",
+  "chat-13": "chat",
+  "github-07": "github",
+  "email-17": "email",
+  "social-28": "social"
+ },
+ "key": {
+  "chat-01": [
+   [
+    "ours-sol"
+   ],
+   [
+    "plain-sol"
+   ],
+   [
+    "ours-terra"
+   ]
+  ],
+  "chat-02": [
+   [
+    "plain-sol"
+   ],
+   [
+    "ours-sol"
+   ],
+   [
+    "ours-terra"
+   ]
+  ],
+  "chat-03": [
+   [
+    "plain-sol"
+   ],
+   [
+    "ours-sol"
+   ],
+   [
+    "ours-terra"
+   ]
+  ],
+  "chat-04": [
+   [
+    "ours-terra"
+   ],
+   [
+    "ours-sol"
+   ],
+   [
+    "plain-sol"
+   ]
+  ],
+  "chat-05": [
+   [
+    "plain-sol"
+   ],
+   [
+    "ours-terra"
+   ],
+   [
+    "ours-sol"
+   ]
+  ],
+  "chat-06": [
+   [
+    "plain-sol"
+   ],
+   [
+    "ours-sol"
+   ],
+   [
+    "ours-terra"
+   ]
+  ],
+  "chat-07": [
+   [
+    "plain-sol"
+   ],
+   [
+    "ours-sol"
+   ],
+   [
+    "ours-terra"
+   ]
+  ],
+  "chat-08": [
+   [
+    "ours-terra"
+   ],
+   [
+    "ours-sol"
+   ],
+   [
+    "plain-sol"
+   ]
+  ],
+  "chat-09": [
+   [
+    "plain-sol"
+   ],
+   [
+    "ours-terra"
+   ],
+   [
+    "ours-sol"
+   ]
+  ],
+  "chat-10": [
+   [
+    "plain-sol"
+   ],
+   [
+    "ours-sol"
+   ],
+   [
+    "ours-terra"
+   ]
+  ],
+  "chat-11": [
+   [
+    "ours-terra"
+   ],
+   [
+    "plain-sol"
+   ],
+   [
+    "ours-sol"
+   ]
+  ],
+  "chat-12": [
+   [
+    "ours-terra"
+   ],
+   [
+    "ours-sol"
+   ],
+   [
+    "plain-sol"
+   ]
+  ],
+  "chat-13": [
+   [
+    "plain-sol"
+   ],
+   [
+    "ours-terra"
+   ],
+   [
+    "ours-sol"
+   ]
+  ],
+  "chat-14": [
+   [
+    "plain-sol"
+   ],
+   [
+    "ours-terra"
+   ],
+   [
+    "ours-sol"
+   ]
+  ],
+  "chat-15": [
+   [
+    "plain-sol"
+   ],
+   [
+    "ours-sol"
+   ],
+   [
+    "ours-terra"
+   ]
+  ],
+  "chat-16": [
+   [
+    "plain-sol"
+   ],
+   [
+    "ours-terra"
+   ],
+   [
+    "ours-sol"
+   ]
+  ],
+  "chat-17": [
+   [
+    "ours-terra"
+   ],
+   [
+    "plain-sol"
+   ],
+   [
+    "ours-sol"
+   ]
+  ],
+  "chat-18": [
+   [
+    "ours-sol",
+    "ours-terra",
+    "plain-sol"
+   ]
+  ],
+  "chat-19": [
+   [
+    "plain-sol"
+   ],
+   [
+    "ours-terra"
+   ],
+   [
+    "ours-sol"
+   ]
+  ],
+  "chat-20": [
+   [
+    "ours-terra"
+   ],
+   [
+    "plain-sol"
+   ],
+   [
+    "ours-sol"
+   ]
+  ],
+  "chat-21": [
+   [
+    "plain-sol"
+   ],
+   [
+    "ours-sol"
+   ],
+   [
+    "ours-terra"
+   ]
+  ],
+  "chat-22": [
+   [
+    "ours-terra"
+   ],
+   [
+    "plain-sol"
+   ],
+   [
+    "ours-sol"
+   ]
+  ],
+  "chat-23": [
+   [
+    "plain-sol"
+   ],
+   [
+    "ours-sol"
+   ],
+   [
+    "ours-terra"
+   ]
+  ],
+  "chat-24": [
+   [
+    "ours-sol"
+   ],
+   [
+    "plain-sol"
+   ],
+   [
+    "ours-terra"
+   ]
+  ],
+  "chat-25": [
+   [
+    "ours-sol"
+   ],
+   [
+    "ours-terra"
+   ],
+   [
+    "plain-sol"
+   ]
+  ],
+  "chat-26": [
+   [
+    "ours-terra"
+   ],
+   [
+    "ours-sol"
+   ],
+   [
+    "plain-sol"
+   ]
+  ],
+  "chat-27": [
+   [
+    "plain-sol"
+   ],
+   [
+    "ours-sol"
+   ],
+   [
+    "ours-terra"
+   ]
+  ],
+  "chat-28": [
+   [
+    "ours-sol"
+   ],
+   [
+    "plain-sol"
+   ],
+   [
+    "ours-terra"
+   ]
+  ],
+  "chat-29": [
+   [
+    "ours-sol"
+   ],
+   [
+    "ours-terra"
+   ],
+   [
+    "plain-sol"
+   ]
+  ],
+  "chat-30": [
+   [
+    "plain-sol"
+   ],
+   [
+    "ours-terra"
+   ],
+   [
+    "ours-sol"
+   ]
+  ],
+  "email-01": [
+   [
+    "ours-sol"
+   ],
+   [
+    "ours-terra"
+   ],
+   [
+    "plain-sol"
+   ]
+  ],
+  "email-02": [
+   [
+    "plain-sol"
+   ],
+   [
+    "ours-terra"
+   ],
+   [
+    "ours-sol"
+   ]
+  ],
+  "email-03": [
+   [
+    "ours-terra"
+   ],
+   [
+    "ours-sol"
+   ],
+   [
+    "plain-sol"
+   ]
+  ],
+  "email-04": [
+   [
+    "plain-sol"
+   ],
+   [
+    "ours-terra"
+   ],
+   [
+    "ours-sol"
+   ]
+  ],
+  "email-05": [
+   [
+    "plain-sol"
+   ],
+   [
+    "ours-sol"
+   ],
+   [
+    "ours-terra"
+   ]
+  ],
+  "email-06": [
+   [
+    "plain-sol"
+   ],
+   [
+    "ours-terra"
+   ],
+   [
+    "ours-sol"
+   ]
+  ],
+  "email-07": [
+   [
+    "ours-sol"
+   ],
+   [
+    "ours-terra"
+   ],
+   [
+    "plain-sol"
+   ]
+  ],
+  "email-08": [
+   [
+    "ours-terra"
+   ],
+   [
+    "ours-sol"
+   ],
+   [
+    "plain-sol"
+   ]
+  ],
+  "email-09": [
+   [
+    "plain-sol"
+   ],
+   [
+    "ours-terra"
+   ],
+   [
+    "ours-sol"
+   ]
+  ],
+  "email-10": [
+   [
+    "ours-sol"
+   ],
+   [
+    "ours-terra"
+   ],
+   [
+    "plain-sol"
+   ]
+  ],
+  "email-11": [
+   [
+    "ours-terra"
+   ],
+   [
+    "ours-sol"
+   ],
+   [
+    "plain-sol"
+   ]
+  ],
+  "email-12": [
+   [
+    "ours-terra"
+   ],
+   [
+    "plain-sol"
+   ],
+   [
+    "ours-sol"
+   ]
+  ],
+  "email-13": [
+   [
+    "plain-sol"
+   ],
+   [
+    "ours-sol"
+   ],
+   [
+    "ours-terra"
+   ]
+  ],
+  "email-14": [
+   [
+    "ours-sol"
+   ],
+   [
+    "ours-terra"
+   ],
+   [
+    "plain-sol"
+   ]
+  ],
+  "email-15": [
+   [
+    "plain-sol"
+   ],
+   [
+    "ours-sol"
+   ],
+   [
+    "ours-terra"
+   ]
+  ],
+  "email-16": [
+   [
+    "plain-sol"
+   ],
+   [
+    "ours-sol"
+   ],
+   [
+    "ours-terra"
+   ]
+  ],
+  "email-17": [
+   [
+    "ours-sol"
+   ],
+   [
+    "plain-sol"
+   ],
+   [
+    "ours-terra"
+   ]
+  ],
+  "email-18": [
+   [
+    "plain-sol"
+   ],
+   [
+    "ours-terra"
+   ],
+   [
+    "ours-sol"
+   ]
+  ],
+  "email-19": [
+   [
+    "plain-sol"
+   ],
+   [
+    "ours-terra"
+   ],
+   [
+    "ours-sol"
+   ]
+  ],
+  "email-20": [
+   [
+    "plain-sol"
+   ],
+   [
+    "ours-sol"
+   ],
+   [
+    "ours-terra"
+   ]
+  ],
+  "email-21": [
+   [
+    "ours-terra"
+   ],
+   [
+    "plain-sol"
+   ],
+   [
+    "ours-sol"
+   ]
+  ],
+  "email-22": [
+   [
+    "ours-sol"
+   ],
+   [
+    "ours-terra"
+   ],
+   [
+    "plain-sol"
+   ]
+  ],
+  "email-23": [
+   [
+    "plain-sol"
+   ],
+   [
+    "ours-sol"
+   ],
+   [
+    "ours-terra"
+   ]
+  ],
+  "email-24": [
+   [
+    "ours-sol"
+   ],
+   [
+    "plain-sol"
+   ],
+   [
+    "ours-terra"
+   ]
+  ],
+  "email-25": [
+   [
+    "ours-terra"
+   ],
+   [
+    "plain-sol"
+   ],
+   [
+    "ours-sol"
+   ]
+  ],
+  "email-26": [
+   [
+    "ours-sol"
+   ],
+   [
+    "ours-terra"
+   ],
+   [
+    "plain-sol"
+   ]
+  ],
+  "email-27": [
+   [
+    "ours-sol"
+   ],
+   [
+    "ours-terra"
+   ],
+   [
+    "plain-sol"
+   ]
+  ],
+  "email-28": [
+   [
+    "ours-terra"
+   ],
+   [
+    "ours-sol"
+   ],
+   [
+    "plain-sol"
+   ]
+  ],
+  "email-29": [
+   [
+    "ours-sol"
+   ],
+   [
+    "ours-terra"
+   ],
+   [
+    "plain-sol"
+   ]
+  ],
+  "email-30": [
+   [
+    "ours-sol"
+   ],
+   [
+    "ours-terra"
+   ],
+   [
+    "plain-sol"
+   ]
+  ],
+  "github-01": [
+   [
+    "ours-terra"
+   ],
+   [
+    "ours-sol"
+   ],
+   [
+    "plain-sol"
+   ]
+  ],
+  "github-02": [
+   [
+    "plain-sol"
+   ],
+   [
+    "ours-terra"
+   ],
+   [
+    "ours-sol"
+   ]
+  ],
+  "github-03": [
+   [
+    "ours-sol"
+   ],
+   [
+    "plain-sol"
+   ],
+   [
+    "ours-terra"
+   ]
+  ],
+  "github-04": [
+   [
+    "ours-sol"
+   ],
+   [
+    "plain-sol"
+   ],
+   [
+    "ours-terra"
+   ]
+  ],
+  "github-05": [
+   [
+    "plain-sol"
+   ],
+   [
+    "ours-sol"
+   ],
+   [
+    "ours-terra"
+   ]
+  ],
+  "github-06": [
+   [
+    "ours-terra"
+   ],
+   [
+    "ours-sol"
+   ],
+   [
+    "plain-sol"
+   ]
+  ],
+  "github-07": [
+   [
+    "ours-sol"
+   ],
+   [
+    "ours-terra"
+   ],
+   [
+    "plain-sol"
+   ]
+  ],
+  "github-08": [
+   [
+    "ours-terra"
+   ],
+   [
+    "ours-sol"
+   ],
+   [
+    "plain-sol"
+   ]
+  ],
+  "github-09": [
+   [
+    "ours-terra"
+   ],
+   [
+    "plain-sol"
+   ],
+   [
+    "ours-sol"
+   ]
+  ],
+  "github-10": [
+   [
+    "ours-sol"
+   ],
+   [
+    "ours-terra"
+   ],
+   [
+    "plain-sol"
+   ]
+  ],
+  "github-11": [
+   [
+    "plain-sol"
+   ],
+   [
+    "ours-terra"
+   ],
+   [
+    "ours-sol"
+   ]
+  ],
+  "github-12": [
+   [
+    "ours-terra"
+   ],
+   [
+    "ours-sol"
+   ],
+   [
+    "plain-sol"
+   ]
+  ],
+  "github-13": [
+   [
+    "ours-terra"
+   ],
+   [
+    "plain-sol"
+   ],
+   [
+    "ours-sol"
+   ]
+  ],
+  "github-14": [
+   [
+    "plain-sol"
+   ],
+   [
+    "ours-sol"
+   ],
+   [
+    "ours-terra"
+   ]
+  ],
+  "github-15": [
+   [
+    "ours-terra"
+   ],
+   [
+    "ours-sol"
+   ],
+   [
+    "plain-sol"
+   ]
+  ],
+  "github-16": [
+   [
+    "ours-sol"
+   ],
+   [
+    "ours-terra"
+   ],
+   [
+    "plain-sol"
+   ]
+  ],
+  "github-17": [
+   [
+    "ours-terra"
+   ],
+   [
+    "ours-sol",
+    "plain-sol"
+   ]
+  ],
+  "github-18": [
+   [
+    "ours-sol"
+   ],
+   [
+    "plain-sol"
+   ],
+   [
+    "ours-terra"
+   ]
+  ],
+  "github-19": [
+   [
+    "ours-sol"
+   ],
+   [
+    "plain-sol"
+   ],
+   [
+    "ours-terra"
+   ]
+  ],
+  "github-20": [
+   [
+    "ours-terra"
+   ],
+   [
+    "ours-sol"
+   ],
+   [
+    "plain-sol"
+   ]
+  ],
+  "github-21": [
+   [
+    "ours-terra"
+   ],
+   [
+    "plain-sol"
+   ],
+   [
+    "ours-sol"
+   ]
+  ],
+  "github-22": [
+   [
+    "plain-sol"
+   ],
+   [
+    "ours-sol"
+   ],
+   [
+    "ours-terra"
+   ]
+  ],
+  "github-23": [
+   [
+    "ours-sol"
+   ],
+   [
+    "ours-terra"
+   ],
+   [
+    "plain-sol"
+   ]
+  ],
+  "github-24": [
+   [
+    "ours-terra"
+   ],
+   [
+    "ours-sol"
+   ],
+   [
+    "plain-sol"
+   ]
+  ],
+  "github-25": [
+   [
+    "ours-sol"
+   ],
+   [
+    "plain-sol"
+   ],
+   [
+    "ours-terra"
+   ]
+  ],
+  "github-26": [
+   [
+    "ours-terra"
+   ],
+   [
+    "plain-sol"
+   ],
+   [
+    "ours-sol"
+   ]
+  ],
+  "github-27": [
+   [
+    "plain-sol"
+   ],
+   [
+    "ours-terra"
+   ],
+   [
+    "ours-sol"
+   ]
+  ],
+  "github-28": [
+   [
+    "plain-sol"
+   ],
+   [
+    "ours-sol"
+   ],
+   [
+    "ours-terra"
+   ]
+  ],
+  "github-29": [
+   [
+    "ours-terra"
+   ],
+   [
+    "plain-sol"
+   ],
+   [
+    "ours-sol"
+   ]
+  ],
+  "github-30": [
+   [
+    "plain-sol"
+   ],
+   [
+    "ours-sol"
+   ],
+   [
+    "ours-terra"
+   ]
+  ],
+  "social-01": [
+   [
+    "ours-terra"
+   ],
+   [
+    "plain-sol"
+   ],
+   [
+    "ours-sol"
+   ]
+  ],
+  "social-02": [
+   [
+    "plain-sol"
+   ],
+   [
+    "ours-terra"
+   ],
+   [
+    "ours-sol"
+   ]
+  ],
+  "social-03": [
+   [
+    "plain-sol"
+   ],
+   [
+    "ours-terra"
+   ],
+   [
+    "ours-sol"
+   ]
+  ],
+  "social-04": [
+   [
+    "plain-sol"
+   ],
+   [
+    "ours-sol"
+   ],
+   [
+    "ours-terra"
+   ]
+  ],
+  "social-05": [
+   [
+    "plain-sol"
+   ],
+   [
+    "ours-sol"
+   ],
+   [
+    "ours-terra"
+   ]
+  ],
+  "social-06": [
+   [
+    "ours-sol"
+   ],
+   [
+    "ours-terra"
+   ],
+   [
+    "plain-sol"
+   ]
+  ],
+  "social-07": [
+   [
+    "ours-sol"
+   ],
+   [
+    "plain-sol"
+   ],
+   [
+    "ours-terra"
+   ]
+  ],
+  "social-08": [
+   [
+    "ours-terra"
+   ],
+   [
+    "ours-sol"
+   ],
+   [
+    "plain-sol"
+   ]
+  ],
+  "social-09": [
+   [
+    "ours-sol"
+   ],
+   [
+    "ours-terra"
+   ],
+   [
+    "plain-sol"
+   ]
+  ],
+  "social-10": [
+   [
+    "plain-sol"
+   ],
+   [
+    "ours-terra"
+   ],
+   [
+    "ours-sol"
+   ]
+  ],
+  "social-11": [
+   [
+    "ours-terra"
+   ],
+   [
+    "plain-sol"
+   ],
+   [
+    "ours-sol"
+   ]
+  ],
+  "social-12": [
+   [
+    "ours-terra"
+   ],
+   [
+    "ours-sol"
+   ],
+   [
+    "plain-sol"
+   ]
+  ],
+  "social-13": [
+   [
+    "ours-terra"
+   ],
+   [
+    "ours-sol"
+   ],
+   [
+    "plain-sol"
+   ]
+  ],
+  "social-14": [
+   [
+    "ours-terra"
+   ],
+   [
+    "plain-sol"
+   ],
+   [
+    "ours-sol"
+   ]
+  ],
+  "social-15": [
+   [
+    "ours-sol"
+   ],
+   [
+    "plain-sol"
+   ],
+   [
+    "ours-terra"
+   ]
+  ],
+  "social-16": [
+   [
+    "plain-sol"
+   ],
+   [
+    "ours-sol"
+   ],
+   [
+    "ours-terra"
+   ]
+  ],
+  "social-17": [
+   [
+    "ours-terra"
+   ],
+   [
+    "ours-sol"
+   ],
+   [
+    "plain-sol"
+   ]
+  ],
+  "social-18": [
+   [
+    "ours-terra"
+   ],
+   [
+    "ours-sol"
+   ],
+   [
+    "plain-sol"
+   ]
+  ],
+  "social-19": [
+   [
+    "ours-terra"
+   ],
+   [
+    "ours-sol"
+   ],
+   [
+    "plain-sol"
+   ]
+  ],
+  "social-20": [
+   [
+    "ours-sol"
+   ],
+   [
+    "ours-terra"
+   ],
+   [
+    "plain-sol"
+   ]
+  ],
+  "social-21": [
+   [
+    "ours-sol"
+   ],
+   [
+    "plain-sol"
+   ],
+   [
+    "ours-terra"
+   ]
+  ],
+  "social-22": [
+   [
+    "ours-terra"
+   ],
+   [
+    "ours-sol"
+   ],
+   [
+    "plain-sol"
+   ]
+  ],
+  "social-23": [
+   [
+    "ours-terra"
+   ],
+   [
+    "plain-sol"
+   ],
+   [
+    "ours-sol"
+   ]
+  ],
+  "social-24": [
+   [
+    "ours-terra"
+   ],
+   [
+    "ours-sol"
+   ],
+   [
+    "plain-sol"
+   ]
+  ],
+  "social-25": [
+   [
+    "ours-terra"
+   ],
+   [
+    "ours-sol"
+   ],
+   [
+    "plain-sol"
+   ]
+  ],
+  "social-26": [
+   [
+    "ours-sol"
+   ],
+   [
+    "ours-terra"
+   ],
+   [
+    "plain-sol"
+   ]
+  ],
+  "social-27": [
+   [
+    "plain-sol"
+   ],
+   [
+    "ours-sol"
+   ],
+   [
+    "ours-terra"
+   ]
+  ],
+  "social-28": [
+   [
+    "ours-terra"
+   ],
+   [
+    "plain-sol"
+   ],
+   [
+    "ours-sol"
+   ]
+  ],
+  "social-29": [
+   [
+    "ours-terra"
+   ],
+   [
+    "plain-sol"
+   ],
+   [
+    "ours-sol"
+   ]
+  ],
+  "social-30": [
+   [
+    "ours-terra"
+   ],
+   [
+    "plain-sol"
+   ],
+   [
+    "ours-sol"
+   ]
+  ]
+ }
+}

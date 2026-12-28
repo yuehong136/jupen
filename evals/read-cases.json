@@ -1,0 +1,22 @@
+[
+  {"id":"e01","text":"Thanks for putting this together! I wonder if we might want to think a bit more about the error handling before merging.","hidden":"合并前必须改错误处理"},
+  {"id":"e02","text":"That's an interesting approach. Have you considered using the existing helper in utils.ts instead?","hidden":"不赞成，要你改用现成的"},
+  {"id":"e03","text":"Per my last email, the deadline for the security questionnaire was Friday.","hidden":"不耐烦，已经说过而且过期了"},
+  {"id":"e04","text":"I'm not sure this is quite the direction we were hoping for.","hidden":"否定，要重做"},
+  {"id":"e05","text":"We'd love to work with you, but at this stage our budget is committed through Q2. Let's stay in touch!","hidden":"婉拒"},
+  {"id":"e06","text":"Could you please send me the invoice when you get a chance? No rush.","hidden":""},
+  {"id":"e07","text":"The build is failing on Windows because the path separator is hard-coded. Can you use path.join instead?","hidden":""},
+  {"id":"e08","text":"Merged, thanks! This will go out in 3.2 next Tuesday.","hidden":""},
+  {"id":"e09","text":"With all due respect, I think we need to revisit the numbers in the proposal.","hidden":"强烈不同意"},
+  {"id":"e10","text":"Just circling back on this. Is there any update you can share?","hidden":"催你了"},
+  {"id":"e11","text":"nit: this could be a const. Otherwise LGTM.","hidden":""},
+  {"id":"e12","text":"I hear what you're saying, but let's take this offline.","hidden":"不同意，别在这里继续争"},
+  {"id":"e13","text":"We're moving standup to 9:30 starting Monday. Same Zoom link.","hidden":""},
+  {"id":"e14","text":"It might be worth double-checking the figures on slide 7 before this goes to the client.","hidden":"第七页的数字多半错了，发之前必须核对"},
+  {"id":"e15","text":"Thanks for the PR! We're trying to keep the core small, so this would probably be a better fit as a plugin.","hidden":"不会合并"},
+  {"id":"e16","text":"Our contract renews on March 1. If we don't hear from you by February 15, we'll assume you'd like to continue on the same terms.","hidden":""},
+  {"id":"e17","text":"The hotel can hold the room until 6 p.m. After that we'd need a credit card on file.","hidden":""},
+  {"id":"e18","text":"I would suggest that you review our refund policy before escalating this further.","hidden":"按政策不退，别再投诉"},
+  {"id":"e19","text":"Happy to jump on a call if that's easier. I'm free Thursday after 2 p.m. Pacific.","hidden":""},
+  {"id":"e20","text":"Great work on the launch, everyone. Signups are up 40% week over week.","hidden":""}
+]

@@ -1,0 +1,20 @@
+# Prompts
+
+Every prompt Jupen uses. They are compiled into the app (`crates/jupen/src/pen.rs`), and the evals read the same files, so a change here changes both.
+
+| Step | Files |
+| --- | --- |
+| Draft and polish | `write`, `polish`, `known`, `address` |
+| Mark guesses | `annotate`, `marks`, `settle` |
+| Ask one question | `ask` |
+| Say how it reads | `back` |
+| Refine on request | `refine` |
+| Spoken input and spoken changes | `spoken`, `notes`, `revise` |
+| Read their message, then answer | `read`, `subtext`, `reply` |
+| Work out who it is for | `who`, `audiences.json` |
+| Fixed terms and tone | `terms`, `learn`, `manner` |
+| For evals only | `plain` is the baseline, `intent` is our first long prompt, `marks-line` is the older way to ask for marks |
+
+Users can edit their own copy of four of these in settings: draft, polish, revise and read. The others have to answer in a fixed format.
+
+Before you change one, read [findings.md](../evals/findings.md). Longer prompts and extra writing rules mostly made things worse. Then run the matching script in [`evals/`](../evals/README.md) and put the numbers in the pull request.

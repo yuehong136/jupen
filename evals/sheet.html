@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>译文盲评</title>
+<style>
+:root{color-scheme:light}
+*{box-sizing:border-box}
+body{margin:0;background:#D5DDE1;color:#14191C;font:15px/1.7 'Segoe UI','Microsoft YaHei UI','PingFang SC','Noto Sans CJK SC',sans-serif}
+main{max-width:860px;margin:0 auto;min-height:100vh;background:#FBFCFC;padding:28px 40px 40px;display:flex;flex-direction:column;gap:18px}
+header{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;color:#465157;font-size:14px}
+header b{color:#14191C}progress{flex:1 1 160px;height:6px;accent-color:#14191C}
+button,input{font:inherit}
+button{min-height:44px;padding:0 16px;border:1px solid #94A3AA;border-radius:8px;background:#fff;color:#14191C;cursor:pointer}
+button.main{background:#14191C;color:#fff;border-color:#14191C}button:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:2px solid #14191C;outline-offset:2px}
+.zh{margin:0;font-size:20px;line-height:1.6;white-space:pre-wrap;overflow-wrap:anywhere}
+.bg{margin:0;color:#465157;font-size:14px}
+.bg ul{margin:4px 0 0;padding-left:20px}
+.opt{display:grid;grid-template-columns:1fr auto;border:1px solid #C3CDD2;border-radius:10px;background:#fff;overflow:hidden}
+.opt .pick{border:0;border-radius:0;text-align:left;padding:14px 18px;font-size:18px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;background:none;display:grid;grid-template-columns:28px 1fr}
+.opt .pick span{color:#5A666D;font-size:14px;line-height:27px}
+.opt .bad{border:0;border-left:1px solid #E1E7E9;border-radius:0;font-size:13px;color:#465157;width:92px}
+.opt.on{border-color:#14191C;box-shadow:inset 0 0 0 1px #14191C}.opt.on .pick span{color:#14191C;font-weight:700}
+.opt .bad[aria-pressed=true]{background:#465157;color:#fff}
+#opts{display:flex;flex-direction:column;gap:10px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.row .sp{flex:1}
+input{height:44px;padding:0 12px;border:1px solid #94A3AA;border-radius:8px;width:200px}
+@media(max-width:600px){main{padding:20px 16px}}
+</style></head><body><main id="app"></main>
+<script>
+const D = /*DATA*/null, K = 'blind-' + D.sheet, app = document.getElementById('app')
+let S = { name: '', i: 0, r: {} }; try { S = JSON.parse(localStorage.getItem(K)) || S } catch {}
+let saved = true
+const save = () => { try { localStorage.setItem(K, JSON.stringify(S)); saved = true } catch { saved = false } }
+const el = (t, p = {}, ...c) => { const e = Object.assign(document.createElement(t), p); for (const [k, v] of Object.entries(p.attrs || {})) e.setAttribute(k, v); e.append(...c); return e }
+const cur = () => D.items[S.i], rec = () => S.r[cur().id] ??= { best: [], bad: [], none: false }
+const isDone = id => { const x = S.r[id]; return !!x && (x.best.length > 0 || x.none) }
+const doneCount = () => D.items.filter(x => isDone(x.id)).length
+function best(n) { const r = rec(); r.none = false; r.best = r.best.includes(n) ? r.best.filter(x => x !== n) : [...r.best, n]; r.bad = r.bad.filter(x => x !== n); save(); draw() }
+function bad(n) { const r = rec(); r.bad = r.bad.includes(n) ? r.bad.filter(x => x !== n) : [...r.bad, n]; r.best = r.best.filter(x => x !== n); save(); draw() }
+function none() { const r = rec(); r.none = !r.none; if (r.none) r.best = []; save(); draw() }
+function go(d) { S.i = Math.max(0, Math.min(D.items.length - 1, S.i + d)); save(); draw(); scrollTo(0, 0) }
+function exportIt() {
+  const r = Object.fromEntries(Object.entries(S.r).filter(([id]) => isDone(id)))
+  const a = el('a', { href: URL.createObjectURL(new Blob([JSON.stringify({ sheet: D.sheet, rater: S.name || '未署名', ratings: r }, null, 1)], { type: 'application/json' })), download: `评分-${(S.name || '未署名').replace(/[\\/:*?"<>|]/g, '_')}.json` })
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000)
+}
+function draw() {
+  const c = cur(), r = rec(), n = doneCount()
+  app.replaceChildren(
+    el('header', {}, el('b', { textContent: `第 ${S.i + 1} 条，共 ${D.items.length} 条` }), el('progress', { max: D.items.length, value: n, attrs: { 'aria-label': '已评条数' } }), el('span', { textContent: `已评 ${n} 条${saved ? '' : '。浏览器不让自动保存，关页面前请先导出'}` })),
+    el('div', { className: 'bg' }, `说给：${c.audience}。${c.situation}`, el('ul', {}, ...c.must_keep.map(x => el('li', { textContent: x })))),
+    el('p', { className: 'zh', textContent: c.zh }),
+    el('div', { id: 'opts' }, ...c.options.map((t, i) => el('div', { className: 'opt' + (r.best.includes(i) ? ' on' : '') },
+      el('button', { className: 'pick', onclick: () => best(i), attrs: { 'aria-pressed': r.best.includes(i), lang: 'en' } }, el('span', { textContent: i + 1 }), el('div', { textContent: t })),
+      el('button', { className: 'bad', textContent: '不能发', onclick: () => bad(i), attrs: { 'aria-pressed': r.bad.includes(i), 'aria-label': `第 ${i + 1} 句不能发` } })))),
+    el('div', { className: 'row' }, el('button', { textContent: '上一条', onclick: () => go(-1), disabled: S.i === 0 }),
+      el('button', { textContent: r.none ? '已选：都不好' : '都不好', onclick: none, attrs: { 'aria-pressed': r.none } }), el('span', { className: 'sp' }),
+      el('button', { className: 'main', textContent: S.i === D.items.length - 1 ? (n === D.items.length ? '评完了，请在下面导出' : `还有 ${D.items.length - n} 条没评`) : '下一条', onclick: () => go(1), disabled: S.i === D.items.length - 1 || !isDone(c.id) })),
+    el('p', { className: 'bg', textContent: '点你最愿意发出去的那句，一样好可以多选。意思错了、丢了内容或会得罪人的，点“不能发”。键盘：数字键选，Shift 加数字标“不能发”，0 是都不好，Enter 下一条，左箭头上一条。评到一半也可以导出。' }),
+    el('div', { className: 'row' }, el('label', { htmlFor: 'nm', textContent: '你的称呼' }), el('input', { id: 'nm', value: S.name, oninput: e => { S.name = e.target.value.trim(); save() } }), el('button', { textContent: '导出评分', onclick: exportIt, disabled: n === 0 })))
+}
+addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT' || e.ctrlKey || e.altKey || e.metaKey || e.isComposing) return
+  const m = /^(?:Digit|Numpad)(\d)$/.exec(e.code)
+  if (m) { const n = +m[1]; e.preventDefault(); if (n === 0) none(); else if (n <= cur().options.length) (e.shiftKey ? bad : best)(n - 1) }
+  else if (e.key === 'Enter' && e.target.tagName !== 'BUTTON' && isDone(cur().id)) { e.preventDefault(); go(1) }
+  else if (e.key === 'ArrowLeft') go(-1)
+  else if (e.key === 'ArrowRight' && isDone(cur().id)) go(1)
+})
+draw()
+</script></body></html>

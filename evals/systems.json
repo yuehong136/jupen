@@ -1,0 +1,8 @@
+{
+  "plain-sol": {"label": "普通翻译提示词 + gpt-6.2-sol", "model": "gpt-6.2-sol", "write": "plain", "input": "text"},
+  "one-call": {"label": "一次请求：译文后面接着写标注", "model": "gpt-6.2-sol", "write": "write+marks-line+marks", "sections": 1},
+  "two-step": {"label": "分步请求：初稿、润色、单独标注", "model": "gpt-6.2-sol", "write": "write", "polish": "polish", "marks": "separate", "annotate": "annotate+marks+settle", "marks_as": "settle"},
+  "ours-sol": {"label": "第一版提示词 + gpt-6.2-sol", "model": "gpt-6.2-sol", "write": "intent", "marks": "inline", "audiences": "v1"},
+  "ours-terra": {"label": "第一版提示词 + gpt-6.1-terra", "model": "gpt-6.1-terra", "write": "intent", "marks": "inline", "audiences": "v1"},
+  "deepl": {"label": "DeepL", "kind": "deepl"}
+}

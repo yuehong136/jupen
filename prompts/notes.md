@@ -1,0 +1,1 @@
+<notes> holds what the writer said about this message, oldest first. A note explains what they meant or how it should sound. Follow the notes, and where a note and the Chinese disagree, the note wins. Never write a note itself into the message.

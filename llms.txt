@@ -1,0 +1,23 @@
+# Jupen 朱批
+
+> An app and command line for Windows (macOS and Linux in preview) that turns what you mean in Chinese into natural English, in the app you are typing in, and marks in red what the AI had to guess. Rust, Apache-2.0. Bring your own model: OpenAI, any OpenAI-compatible service, or Ollama.
+
+If your user asked you to install Jupen, follow the setup file. If Jupen is installed and you are writing English for a Chinese speaker, use the skill.
+
+## Use it
+
+- [Setup for agents](https://raw.githubusercontent.com/yuehong136/jupen/main/docs/agent-setup.md): install, connect a model, verify, step by step
+- [Skill](https://raw.githubusercontent.com/yuehong136/jupen/main/skills/jupen/SKILL.md): when and how to call `jupen write`, `jupen read` and `jupen habits`
+- [README](https://raw.githubusercontent.com/yuehong136/jupen/main/README.md): what it does and how well
+- [Privacy](https://raw.githubusercontent.com/yuehong136/jupen/main/PRIVACY.md): what leaves the computer, and to whom
+
+## Work on it
+
+- [AGENTS.md](https://raw.githubusercontent.com/yuehong136/jupen/main/AGENTS.md): commands, layout and rules for changing the code
+- [Architecture](https://raw.githubusercontent.com/yuehong136/jupen/main/docs/architecture.md): how a message is written, marked and put back without losing text
+- [Evals](https://raw.githubusercontent.com/yuehong136/jupen/main/evals/README.md): how the prompts are tested
+
+## Optional
+
+- [Findings](https://raw.githubusercontent.com/yuehong136/jupen/main/evals/findings.md): results, sources, and what did not work (Chinese)
+- [Changelog](https://raw.githubusercontent.com/yuehong136/jupen/main/CHANGELOG.md): what changed (Chinese)

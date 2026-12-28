@@ -1,0 +1,20 @@
+{
+  "default": {
+    "同事": "A colleague, usually in chat. Brief and direct. Contractions are fine. No greetings or small talk.",
+    "客户": "A client. Complete, courteous sentences. Professional but not stiff.",
+    "开源社区": "An open source community: issues, pull requests, reviews. Plain and to the point. Keep technical terms.",
+    "公开发帖": "A public post or comment. Conversational, one idea per sentence."
+  },
+  "v2": {
+    "同事": "A coworker, in a work chat. Relaxed and direct, with contractions. No greeting or sign-off.",
+    "客户": "A client. Courteous and clear, the way a person writes, not a form letter. Requests go in as \"Could you\" or \"Would you\".",
+    "开源社区": "Maintainers and contributors on GitHub. Friendly and direct, about the code rather than the person, with the usual developer terms and code formatting.",
+    "公开发帖": "Anyone, as a public post or comment in the writer's own voice. Keep the flow, attitude and humor of the original. No hooks, hashtags or emoji that it does not have."
+  },
+  "v3": {
+    "同事": "A coworker, in a work chat or email.",
+    "客户": "A client, in a message or email.",
+    "开源社区": "People on a GitHub project, in an issue, pull request or review.",
+    "公开发帖": "The public, in a social post, comment or product update."
+  }
+}

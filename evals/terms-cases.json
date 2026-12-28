@@ -1,0 +1,25 @@
+{
+  "learn": [
+    {"source": "新功能下周先灰度发布，没问题再全量", "english": "We'll do a canary release of the new feature next week, then roll it out to everyone if all goes well.", "note": "以后灰度发布都译成 staged rollout", "want": {"灰度发布": "staged rollout"}},
+    {"source": "这个需求的排期先不动", "english": "Let's leave the schedule for this request as is.", "note": "排期统一叫 timeline，记住了", "want": {"排期": "timeline"}},
+    {"source": "埋点数据明天给你", "english": "I'll send you the tracking data tomorrow.", "note": "卖点以后翻成 event tracking", "want": {"埋点": "event tracking"}},
+    {"source": "王总让我转告你", "english": "Mr. Wang asked me to pass this along.", "note": "以后王总都写成 Leo，他用英文名", "want": {"王总": "Leo"}},
+    {"source": "我们下周对齐一下", "english": "Let's align next week.", "note": "以后对齐都说 sync up，闭环都说 follow through", "want": {"对齐": "sync up", "闭环": "follow through"}},
+    {"source": "我们下周对齐一下", "english": "Let's align next week.", "note": "以后都写短一点，别那么客气", "want": {}},
+    {"source": "新功能下周先灰度发布", "english": "We'll do a canary release next week.", "note": "这次灰度发布说成 staged rollout 吧", "want": {}},
+    {"source": "以后每次开会前先发议程", "english": "Please send the agenda before every meeting from now on.", "note": "是每次开会前一天发", "want": {}},
+    {"source": "这个接口统一用新的", "english": "Please use the new API for this.", "note": "统一是说所有人都用新的", "want": {}},
+    {"source": "发版推迟到周四", "english": "The release is pushed to Thursday.", "note": "以后再说吧，先改成周五", "want": {}}
+  ],
+  "use": [
+    {"source": "新功能下周先灰度发布，没问题再全量", "terms": ["灰度发布 = staged rollout"]},
+    {"source": "这几个需求的排期我晚点发你", "terms": ["需求 = feature request", "排期 = timeline"]},
+    {"source": "埋点没上，数据看不了", "terms": ["埋点 = event tracking"]},
+    {"source": "王总说可以，走流程吧", "terms": ["王总 = Leo"]},
+    {"source": "这篇文章的卖点就是对齐了排版", "terms": ["对齐 = sync up"]},
+    {"source": "灰度那边怎么样了", "terms": []},
+    {"source": "对齐一下口径再发出去", "terms": ["对齐 = sync up"]},
+    {"source": "他需求挺多的，天天加班", "terms": ["需求 = feature request"]},
+    {"source": "水管埋点深一点，别冻裂", "terms": ["埋点 = event tracking"]}
+  ]
+}

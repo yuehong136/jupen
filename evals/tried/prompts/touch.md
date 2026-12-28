@@ -1,0 +1,3 @@
+- Write what the writer would have typed if English were their first language. Set phrases, idioms and jokes need the English that does the same job in this place, not the same words.
+- Match the force of the original. A warning stays a warning, an order stays an order, a soft "no" is still a no, and a guess is still a guess.
+- Write Chinese names in pinyin, but leave @handles and other identifiers as they are.

@@ -1,0 +1,585 @@
+//! 用久了记下来的习惯，都在 `%APPDATA%\Jupen`，一行一条“左 = 右”，用记事本就能改。
+//!
+//! - `terms.txt`：固定译法。
+//! - `manners.txt`：说给谁听时，话要写成什么样。
+//! - `readers.txt`：在哪个软件里说给谁听。
+//! - `people.txt`：用户亲口说过的人，和写给他们要知道的。
+//! - `live.txt`：在哪些软件里边打边译。
+//! - `noticed.txt`：换过一次、还没记住的词。同样的换法来第二次，才问要不要记住，而且只问一次。
+
+use std::io::Write;
+use std::path::{Path, PathBuf};
+use std::{fs, io};
+
+use crate::reader::{EVERYONE, Reader};
+use crate::setup;
+
+const TERMS: &str = "terms.txt";
+const READERS: &str = "readers.txt";
+const PEOPLE: &str = "people.txt";
+const LIVE: &str = "live.txt";
+const MANNERS: &str = "manners.txt";
+const NOTICED: &str = "noticed.txt";
+/// 一条要求走到哪一步了：提过一次、问过要不要记住、记住了。
+const ONCE: &str = "提过";
+const ASKED: &str = "问过";
+const KEPT: &str = "记住";
+/// 问过的换法，后面打个勾。
+const TICK: &str = " ✓";
+/// 一句话最多带这么多条译法。从表格粘进来几千条也不怕。
+const MOST_TERMS: usize = 40;
+/// 一次最多照着这么多条要求写，多了会互相打架。
+const MOST_MANNERS: usize = 6;
+/// 认“是不是又提了一次”时，往回看这么多条。
+const LOOK_BACK: usize = 12;
+/// 换来换去是在挑“谁”，不是在挑说法，记住了反而添乱。
+const WHO: [&str; 18] =
+    ["i", "me", "my", "we", "us", "our", "you", "your", "he", "him", "his", "she", "her", "they", "them", "their", "it", "its"];
+/// 邮件软件里，没改过之前先当成写给客户。
+const MAIL: [&str; 5] = ["outlook", "olk", "hxoutlook", "thunderbird", "foxmail"];
+/// 按 Tab 换人时最多带上这么多个，再多就不如直接说。
+const MOST_PEOPLE: usize = 6;
+/// 听写时最多提示这么多个词，多了反而会乱听。
+const MOST_WORDS: usize = 50;
+
+pub type Pair = (String, String);
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Habits {
+    /// 自动测试没有文件夹，只记在内存里。
+    folder: Option<PathBuf>,
+    terms: Vec<Pair>,
+    readers: Vec<Pair>,
+    people: Vec<Pair>,
+    /// 左边是“谁 要求”，例如 `client 语气软一点`，右边是走到哪一步了。
+    manners: Vec<Pair>,
+    noticed: Vec<Pair>,
+    /// 程序名和给人看的名字，例如 `chrome = Google Chrome`。
+    live: Vec<Pair>,
+}
+
+impl Habits {
+    pub fn load(live: bool) -> Self {
+        let mut habits = Self { folder: setup::folder().filter(|_| live), ..Self::default() };
+        habits.reload();
+        habits
+    }
+
+    /// 用户可能刚用记事本改过，所以每次用之前都重读，几毫秒的事。设置页上列着的变了就返回 `true`。
+    pub fn reload(&mut self) -> bool {
+        let Some(folder) = &self.folder else { return false };
+        // 不存在或读不了，就当还没记过。
+        let read = |name| pairs(&String::from_utf8_lossy(&fs::read(folder.join(name)).unwrap_or_default()));
+        let before = self.people();
+        self.readers = read(READERS);
+        self.people = read(PEOPLE);
+        self.noticed = read(NOTICED);
+        self.live = read(LIVE);
+        let new = (read(TERMS), read(MANNERS));
+        let changed = new.0 != self.terms || new.1 != self.manners;
+        (self.terms, self.manners) = new;
+        changed || self.people() != before
+    }
+
+    pub fn terms(&self) -> &[Pair] {
+        &self.terms
+    }
+
+    /// 这几段话里用得上的固定译法。
+    pub fn terms_in(&self, texts: &[&str]) -> Vec<Pair> {
+        let texts: Vec<String> = texts.iter().map(|text| text.to_lowercase()).collect();
+        let used = |(chinese, _): &&Pair| texts.iter().any(|text| text.contains(&chinese.to_lowercase()));
+        self.terms.iter().filter(used).take(MOST_TERMS).cloned().collect()
+    }
+
+    /// 听写时提示的词，新记的优先。
+    pub fn words(&self) -> Vec<String> {
+        self.terms.iter().rev().flat_map(|(chinese, english)| [chinese.clone(), english.clone()]).take(MOST_WORDS).collect()
+    }
+
+    pub fn learn(&mut self, chinese: &str, english: &str) -> io::Result<()> {
+        put(&mut self.terms, chinese, Some(english));
+        self.save(TERMS, t!("habits.file.terms"), chinese, Some(english))
+    }
+
+    pub fn forget(&mut self, chinese: &str) -> io::Result<()> {
+        put(&mut self.terms, chinese, None);
+        self.save(TERMS, "", chinese, None)
+    }
+
+    /// 上次也是这么换的，还没问过：该问问要不要记住了。
+    pub fn seen(&self, chinese: &str, english: &str) -> bool {
+        self.noticed.iter().any(|(c, e)| same(c, chinese) && same(e, english))
+            && !self.terms.iter().any(|(c, e)| same(c, chinese) && same(e, english))
+    }
+
+    /// 用户照这个换法写出去了。
+    pub fn notice(&mut self, chinese: &str, english: &str) -> io::Result<()> {
+        let words = english.to_lowercase();
+        let tidy = (2..=8).contains(&chinese.chars().count()) && chinese.chars().all(char::is_alphanumeric);
+        if !tidy || english.chars().count() > 24 || words.split_whitespace().all(|word| WHO.contains(&word)) {
+            return Ok(());
+        }
+        let asked = format!("{english}{TICK}");
+        let new = match self.noticed.iter().find(|(c, _)| same(c, chinese)) {
+            Some((_, old)) if same(old, &asked) => return Ok(()),
+            Some((_, old)) if same(old, english) => asked,
+            _ => english.to_owned(),
+        };
+        put(&mut self.noticed, chinese, Some(&new));
+        self.save(NOTICED, t!("habits.file.noticed"), chinese, Some(&new))
+    }
+
+    /// 写给这类读者时，话要写成什么样。新记的在前。
+    pub fn manners(&self, reader: &str) -> Vec<String> {
+        let kept = self.manners.iter().rev().filter(|(_, step)| step == KEPT);
+        kept.filter_map(|(key, _)| wish_for(key, reader)).take(MOST_MANNERS).map(str::to_owned).collect()
+    }
+
+    /// 这类读者名下提过的要求，记没记住的都算：（整条，要求）。
+    pub fn wishes(&self, reader: &str) -> Vec<Pair> {
+        let all = self.manners.iter().rev();
+        all.filter_map(|(key, _)| Some((key.clone(), wish_for(key, reader)?.to_owned()))).take(LOOK_BACK).collect()
+    }
+
+    /// 设置页上列着的：（整条，给用户看的话）。
+    pub fn kept_manners(&self) -> Vec<Pair> {
+        self.manners.iter().filter(|(_, step)| step == KEPT).map(|(key, _)| (key.clone(), describe(key))).collect()
+    }
+
+    /// 用户提了一条以后也用得上的要求。`earlier` 是问的时候列给模型看的那份。
+    pub fn wish(&mut self, wish: &Wish, earlier: &[Pair]) -> io::Result<Heard> {
+        let told = |number: usize| number.checked_sub(1).and_then(|at| earlier.get(at)).map(|(key, _)| key.clone());
+        let key = format!("{} {}", wish.reader, wish.text);
+        let mine = |old: &String| old.split_once(' ').is_some_and(|(who, _)| who == wish.reader);
+        let step = |habits: &Self, key: &str| habits.manners.iter().find(|(k, _)| same(k, key)).map(|(_, step)| step.clone());
+        if wish.lasting {
+            // 换了说法，或者改了主意，旧的那条就不要了。
+            for old in [told(wish.same_as), told(wish.overturns)].into_iter().flatten().filter(mine).filter(|old| !same(old, &key)) {
+                self.drop_manner(&old)?;
+            }
+            self.set_manner(&key, KEPT)?;
+            return Ok(Heard::Kept(kept(&key)));
+        }
+        // 只说这一次要反着来，记住的不动；没记住的就当没提过。
+        if let Some(old) = told(wish.overturns)
+            && step(self, &old).is_some_and(|step| step != KEPT)
+        {
+            self.drop_manner(&old)?;
+        }
+        let again = told(wish.same_as).or_else(|| step(self, &key).map(|_| key.clone()));
+        match again.and_then(|old| step(self, &old).map(|step| (old, step))) {
+            Some((old, step)) if step == ONCE => Ok(Heard::Again(old)),
+            Some(_) => Ok(Heard::Nothing),
+            None => self.set_manner(&key, ONCE).map(|()| Heard::Nothing),
+        }
+    }
+
+    pub fn asked_about(&mut self, key: &str) -> io::Result<()> {
+        self.set_manner(key, ASKED)
+    }
+
+    pub fn keep_manner(&mut self, key: &str) -> io::Result<()> {
+        self.set_manner(key, KEPT)
+    }
+
+    pub fn drop_manner(&mut self, key: &str) -> io::Result<()> {
+        put(&mut self.manners, key, None);
+        self.save(MANNERS, "", key, None)
+    }
+
+    fn set_manner(&mut self, key: &str, step: &str) -> io::Result<()> {
+        put(&mut self.manners, key, Some(step));
+        let note = "# 说给谁听时话要写成什么样。写“记住”的才照着做，“提过”“问过”的只是记个次数。\n\
+                    # coworker 同事，client 客户，opensource 开源社区，public 所有人，everyone 对谁都这样。";
+        self.save(MANNERS, note, key, Some(step))
+    }
+
+    /// 在哪些软件里边打边译：（程序名，给人看的名字）。
+    pub fn live(&self) -> &[Pair] {
+        &self.live
+    }
+
+    pub fn set_live(&mut self, (app, title): &Pair, on: bool) -> io::Result<()> {
+        let title = on.then_some(title.as_str());
+        put(&mut self.live, app, title);
+        self.save(LIVE, t!("habits.file.live"), app, title)
+    }
+
+    /// 上次在这个软件里说给谁听。
+    pub fn reader(&self, app: &str) -> Option<Reader> {
+        let id = self.readers.iter().find(|(name, _)| name == app).map(|(_, id)| id.as_str());
+        id.or_else(|| MAIL.contains(&app).then_some("client")).and_then(|id| self.who(id))
+    }
+
+    pub fn remember_reader(&mut self, app: &str, reader: &Reader) -> io::Result<()> {
+        put(&mut self.readers, app, Some(reader.id()));
+        let note = t!("habits.file.readers");
+        self.save(READERS, note, app, Some(reader.id()))
+    }
+
+    /// 按名字找人：四种常见的，写中文或文件里的叫法都行；别的就是一个名字。
+    pub fn reader_called(&self, name: &str) -> Option<Reader> {
+        self.who(name.trim()).or_else(|| Reader::named(name, ""))
+    }
+
+    fn who(&self, id: &str) -> Option<Reader> {
+        let about = self.people.iter().find(|(name, _)| name == id).map_or("", |(_, about)| about);
+        Reader::from_id(id).map(|who| if who.preset().is_some() { who } else { Reader::named(id, about).unwrap_or(who) })
+    }
+
+    /// 常见的四种以外，用户还说给过谁。新的在前。
+    pub fn people(&self) -> Vec<Reader> {
+        let said = self.people.iter().rev().map(|(name, _)| name.as_str());
+        let picked = self.readers.iter().rev().map(|(_, id)| id.as_str());
+        let wished = self.manners.iter().rev().filter_map(|(key, _)| key.split_once(' ')).map(|(who, _)| who);
+        let mut people: Vec<Reader> = Vec::new();
+        for who in said.chain(picked).chain(wished).filter_map(|id| self.who(id)) {
+            if who.preset().is_none() && people.iter().all(|known| known.name != who.name) {
+                people.push(who);
+            }
+        }
+        people.truncate(MOST_PEOPLE);
+        people
+    }
+
+    /// 用户亲口说了是写给谁的。
+    pub fn meet(&mut self, who: &Reader) -> io::Result<()> {
+        if who.preset().is_some() {
+            return Ok(());
+        }
+        // 这次没说什么新的，别把以前记的冲掉。
+        let about = match self.people.iter().find(|(name, _)| *name == who.name) {
+            Some((_, known)) if who.about.is_empty() => known.clone(),
+            _ if who.about.is_empty() => who.name.clone(),
+            _ => who.about.clone(),
+        };
+        put(&mut self.people, &who.name, Some(&about));
+        let note = t!("habits.file.people");
+        self.save(PEOPLE, note, &who.name, Some(&about))
+    }
+
+    /// 不再记着这个人，对他的要求也一起删。
+    pub fn drop_person(&mut self, name: &str) -> io::Result<()> {
+        put(&mut self.people, name, None);
+        self.save(PEOPLE, "", name, None)?;
+        for (app, _) in self.readers.clone().into_iter().filter(|(_, id)| id == name) {
+            put(&mut self.readers, &app, None);
+            self.save(READERS, "", &app, None)?;
+        }
+        for (key, _) in self.manners.clone().into_iter().filter(|(key, _)| key.split_once(' ').is_some_and(|(who, _)| who == name)) {
+            self.drop_manner(&key)?;
+        }
+        Ok(())
+    }
+
+    /// 固定译法存在哪个文件。
+    pub fn terms_file(&self) -> Option<PathBuf> {
+        self.folder.as_ref().map(|folder| folder.join(TERMS))
+    }
+
+    /// 只动这一条，用户自己写的说明和别的条目原样留着。
+    fn save(&self, name: &str, heading: &str, left: &str, right: Option<&str>) -> io::Result<()> {
+        let Some(folder) = &self.folder else { return Ok(()) };
+        fs::create_dir_all(folder)?;
+        let path = folder.join(name);
+        let old = match fs::read(&path) {
+            Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => format!("{heading}\n"),
+            // 正被占着、没权限：不能当成空的写回去，会冲掉用户记的东西。
+            Err(e) => return Err(e),
+        };
+        let mut lines: Vec<String> =
+            old.lines().filter(|line| pair(line).is_none_or(|(l, _)| !same(&l, left))).map(str::to_owned).collect();
+        lines.extend(right.map(|right| format!("{left} = {right}")));
+        // 先写到旁边再改名，断电也不会留下半个文件。
+        let draft = path.with_extension("tmp");
+        fs::write(&draft, lines.join("\n") + "\n")?;
+        fs::rename(draft, path)
+    }
+}
+
+/// 用户口头提的、别的消息也用得上的一条要求。
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Wish {
+    pub text: String,
+    /// 说了“以后都这样”。
+    pub lasting: bool,
+    pub reader: String,
+    /// 和之前第几条是一回事，从 1 数，0 是没有。
+    pub same_as: usize,
+    /// 和之前第几条正相反。
+    pub overturns: usize,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Heard {
+    Nothing,
+    /// 记住了，这是给用户看的话。
+    Kept(String),
+    /// 又提了一次，该问问要不要记住：这是整条。
+    Again(String),
+}
+
+/// `client 语气软一点` 里的要求，不是说给这类读者的就没有。
+fn wish_for<'a>(key: &'a str, reader: &str) -> Option<&'a str> {
+    let (who, wish) = key.split_once(' ')?;
+    (who == reader || who == EVERYONE).then_some(wish.trim())
+}
+
+/// 拆成说给谁听（对谁都这样就是空的）和要求。
+fn split(key: &str) -> (Option<Reader>, &str) {
+    let (who, wish) = key.split_once(' ').unwrap_or((EVERYONE, key));
+    (Reader::from_id(who), wish)
+}
+
+/// 设置页上列着的：`给客户：语气软一点`。
+fn describe(key: &str) -> String {
+    let (reader, wish) = split(key);
+    reader.map_or_else(|| t!("habits.always", wish = wish), |reader| t!("habits.for", who = reader.label(), wish = wish))
+}
+
+/// 问用户的话：`以后给客户都语气软一点？`。
+pub fn question(key: &str) -> String {
+    t!("habits.ask", what = kept(key))
+}
+
+/// 记住以后说一声：`给客户都语气软一点`。
+pub fn kept(key: &str) -> String {
+    let (reader, wish) = split(key);
+    match reader {
+        Some(reader) => t!("habits.kept_for", who = reader.label(), wish = wish),
+        None => t!("habits.kept", wish = wish),
+    }
+}
+
+fn put(pairs: &mut Vec<Pair>, left: &str, right: Option<&str>) {
+    pairs.retain(|(l, _)| !same(l, left));
+    pairs.extend(right.map(|right| (left.to_owned(), right.to_owned())));
+}
+
+fn same(a: &str, b: &str) -> bool {
+    a.to_lowercase() == b.to_lowercase()
+}
+
+fn pairs(text: &str) -> Vec<Pair> {
+    text.lines().filter_map(pair).collect()
+}
+
+/// 一行里的左右两边。空行、`#` 开头的说明、只有一边的都不算。
+/// 没有等号时，当成从表格里粘来的：Excel 用制表符隔开，CSV 用逗号，只看前两列。
+fn pair(line: &str) -> Option<Pair> {
+    let line = line.trim_start_matches('\u{feff}').trim();
+    if line.starts_with('#') {
+        return None;
+    }
+    let (left, right) = match line.split_once(['=', '＝']) {
+        Some((left, right)) => (left.trim().to_owned(), right.trim().to_owned()),
+        None => {
+            let (left, rest) = cell(line, if line.contains('\t') { '\t' } else { ',' });
+            (left, cell(rest?.0, rest?.1).0)
+        }
+    };
+    (!left.is_empty() && !right.is_empty()).then_some((left, right))
+}
+
+/// 表格里的一格，和后面还没读的部分。带引号的格子里可以有逗号，两个引号算一个。
+fn cell(text: &str, comma: char) -> (String, Option<(&str, char)>) {
+    let (quotes, mut quoted) = (text.trim_start().starts_with('"'), false);
+    let end = text.char_indices().find(|&(_, c)| {
+        quoted ^= quotes && c == '"';
+        c == comma && !quoted
+    });
+    let (cell, rest) = end.map_or((text, None), |(at, _)| (&text[..at], Some((&text[at + comma.len_utf8()..], comma))));
+    let cell = cell.trim();
+    let bare = cell.strip_prefix('"').and_then(|cell| cell.strip_suffix('"')).unwrap_or(cell);
+    (bare.replace("\"\"", "\"").trim().to_owned(), rest)
+}
+
+/// 用记事本打开固定译法。还没有这个文件就先建一个，写明怎么填。
+pub fn open_terms(file: &Path) -> io::Result<()> {
+    if let Some(folder) = file.parent() {
+        fs::create_dir_all(folder)?;
+    }
+    match fs::OpenOptions::new().write(true).create_new(true).open(file) {
+        Ok(mut new) => new.write_all(format!("{}\n", t!("habits.file.terms")).as_bytes())?,
+        Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
+        Err(e) => return Err(e),
+    }
+    std::process::Command::new("notepad").arg(file).spawn().map(drop)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 每个测试一个自己的文件夹，用完删掉。
+    struct Folder(PathBuf);
+
+    impl Folder {
+        fn new(name: &str) -> Self {
+            let path = std::env::temp_dir().join(format!("jupen-habits-{name}-{}", std::process::id()));
+            let _ = fs::remove_dir_all(&path);
+            Self(path)
+        }
+
+        fn habits(&self) -> Habits {
+            let mut habits = Habits { folder: Some(self.0.clone()), ..Habits::default() };
+            habits.reload();
+            habits
+        }
+    }
+
+    impl Drop for Folder {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn what_was_learned_is_there_next_time_and_can_be_replaced_or_forgotten() {
+        let folder = Folder::new("learn");
+        let mut habits = folder.habits();
+        habits.learn("灰度发布", "canary release").unwrap();
+        habits.learn("埋点", "tracking events").unwrap();
+        habits.learn("灰度发布", "staged rollout").unwrap();
+        assert_eq!(folder.habits().terms(), habits.terms());
+        assert_eq!(habits.terms_in(&["下周灰度发布"]), [("灰度发布".into(), "staged rollout".into())]);
+        assert_eq!(habits.words()[..2], ["灰度发布".to_owned(), "staged rollout".to_owned()]);
+        habits.forget("灰度发布").unwrap();
+        assert_eq!(folder.habits().terms().len(), 1);
+    }
+
+    #[test]
+    fn writing_along_is_remembered_for_each_app() {
+        let folder = Folder::new("live");
+        let mut habits = folder.habits();
+        let (chrome, feishu) = (("chrome".to_owned(), "Google Chrome".to_owned()), ("feishu".to_owned(), "飞书".to_owned()));
+        habits.set_live(&chrome, true).unwrap();
+        habits.set_live(&feishu, true).unwrap();
+        habits.set_live(&chrome, false).unwrap();
+        assert_eq!(folder.habits().live(), [feishu]);
+    }
+
+    #[test]
+    fn lines_the_user_wrote_by_hand_survive() {
+        let folder = Folder::new("hand");
+        fs::create_dir_all(&folder.0).unwrap();
+        fs::write(folder.0.join(TERMS), "\u{feff}# 我的说明\r\n需求＝request\r\n\r\n乱写的一行\r\n").unwrap();
+        let mut habits = folder.habits();
+        assert_eq!(habits.terms(), [("需求".to_owned(), "request".to_owned())]);
+        habits.learn("排期", "timeline").unwrap();
+        let text = fs::read_to_string(folder.0.join(TERMS)).unwrap();
+        assert!(text.contains("# 我的说明") && text.contains("需求＝request") && text.contains("乱写的一行"), "{text}");
+        // 改了文件，下次用之前会知道。
+        fs::write(folder.0.join(TERMS), "需求 = ask\n").unwrap();
+        assert!(habits.reload() && !habits.reload());
+        assert_eq!(habits.terms()[0].1, "ask");
+    }
+
+    #[test]
+    fn columns_pasted_from_a_spreadsheet_are_terms_too() {
+        let of = |line: &str| pair(line).map(|(chinese, english)| format!("{chinese}|{english}"));
+        for (line, want) in [
+            ("灰度发布 = staged rollout", "灰度发布|staged rollout"),
+            ("灰度发布\tstaged rollout\t工程", "灰度发布|staged rollout"),
+            ("埋点,tracking events", "埋点|tracking events"),
+            ("先不做,\"hold off, for now\",备注", "先不做|hold off, for now"),
+            ("\"他说\"\"行\"\"\",he said \"\"yes\"\"", "他说\"行\"|he said \"yes\""),
+            ("6\"屏,6-inch screen", "6\"屏|6-inch screen"),
+            ("好，那就这样\tOK, let's go", "好，那就这样|OK, let's go"),
+        ] {
+            assert_eq!(of(line).as_deref(), Some(want), "{line}");
+        }
+        for line in ["", "# 说明, 不算", "只有一边", "只有一边,", ",only", "中文，用的是全角逗号"] {
+            assert_eq!(of(line), None, "{line}");
+        }
+    }
+
+    #[test]
+    fn the_same_swap_twice_is_worth_asking_about_once() {
+        let folder = Folder::new("notice");
+        let mut habits = folder.habits();
+        assert!(!habits.seen("排期", "timeline"));
+        habits.notice("排期", "timeline").unwrap();
+        assert!(folder.habits().seen("排期", "timeline") && !habits.seen("排期", "schedule"));
+        habits.notice("排期", "timeline").unwrap();
+        assert!(!folder.habits().seen("排期", "timeline"), "问过一次，没理，就不再问");
+        habits.notice("排期", "schedule").unwrap();
+        assert!(habits.seen("排期", "schedule"), "改了主意，重新数");
+        habits.learn("排期", "schedule").unwrap();
+        assert!(!habits.seen("排期", "schedule"), "已经记住了");
+        for (chinese, english) in [("他", "she"), ("他们", "you"), ("好，那就这样", "OK then"), ("那边", "you")] {
+            habits.notice(chinese, english).unwrap();
+            assert!(!habits.seen(chinese, english), "{chinese} → {english} 是在说谁，不是说法");
+        }
+    }
+
+    #[test]
+    fn a_wish_is_kept_when_said_so_and_asked_about_when_repeated() {
+        let folder = Folder::new("wish");
+        let mut habits = folder.habits();
+        let wish =
+            |text: &str, lasting, same_as, overturns| Wish { text: text.into(), lasting, reader: "client".into(), same_as, overturns };
+        assert_eq!(habits.wish(&wish("语气软一点", false, 0, 0), &[]).unwrap(), Heard::Nothing);
+        assert!(habits.manners("client").is_empty(), "只说了一次，不能当成长久的");
+
+        let earlier = folder.habits().wishes("client");
+        assert_eq!(earlier, [("client 语气软一点".into(), "语气软一点".into())]);
+        let Heard::Again(key) = habits.wish(&wish("别太生硬", false, 1, 0), &earlier).unwrap() else { panic!("第二次该问") };
+        habits.asked_about(&key).unwrap();
+        assert_eq!(habits.wish(&wish("再软一点", false, 1, 0), &earlier).unwrap(), Heard::Nothing, "只问一次");
+        habits.keep_manner(&key).unwrap();
+        assert_eq!((folder.habits().manners("client"), habits.manners("coworker").len()), (vec!["语气软一点".to_owned()], 0));
+        assert_eq!((habits.kept_manners()[0].1.as_str(), question(&key).as_str()), ("给客户：语气软一点", "以后给客户都语气软一点？"));
+        assert_eq!(question("everyone 不要用感叹号"), "以后都不要用感叹号？");
+
+        // 这一次反着来，记住的不动；说了“以后”，旧的才作废。
+        habits.wish(&wish("直接点", false, 0, 1), &earlier).unwrap();
+        assert_eq!(habits.manners("client"), ["语气软一点"]);
+        assert_eq!(habits.wish(&wish("直接点", true, 0, 1), &earlier).unwrap(), Heard::Kept("给客户都直接点".into()));
+        assert_eq!(folder.habits().manners("client"), ["直接点"]);
+        habits.wish(&Wish { reader: EVERYONE.into(), ..wish("不要用感叹号", true, 0, 0) }, &[]).unwrap();
+        assert_eq!(habits.manners("coworker"), ["不要用感叹号"]);
+        habits.drop_manner("everyone 不要用感叹号").unwrap();
+        assert!(folder.habits().manners("coworker").is_empty());
+    }
+
+    #[test]
+    fn each_app_remembers_who_is_reading() {
+        let folder = Folder::new("reader");
+        let mut habits = folder.habits();
+        let id = |habits: &Habits, app: &str| habits.reader(app).map(|who| who.id().to_owned());
+        assert_eq!(id(&habits, "olk").as_deref(), Some("client"));
+        assert_eq!(habits.reader("feishu"), None);
+        habits.remember_reader("olk", &Reader::default()).unwrap();
+        assert_eq!(id(&folder.habits(), "olk").as_deref(), Some("coworker"));
+    }
+
+    #[test]
+    fn people_are_remembered_by_name_and_forgotten_whole() {
+        let folder = Folder::new("people");
+        let mut habits = folder.habits();
+        let boss = Reader::named("王总", "客户，合作三年").unwrap();
+        habits.meet(&boss).unwrap();
+        habits.meet(&Reader::named("王总", "").unwrap()).unwrap();
+        habits.meet(&Reader::named("投资人", "").unwrap()).unwrap();
+        habits.meet(&Reader::from_id("client").unwrap()).unwrap();
+        habits.remember_reader("olk", &boss).unwrap();
+        habits.keep_manner("王总 别太客气").unwrap();
+        habits.keep_manner("房东 短一点").unwrap();
+        let again = folder.habits();
+        let names: Vec<String> = again.people().iter().map(Reader::describe).collect();
+        assert_eq!(names, ["投资人", "王总（客户，合作三年）", "房东"]);
+        assert_eq!(again.reader("olk"), Some(boss), "只提名字时，以前记的说明还在");
+        assert_eq!((again.manners("王总"), again.kept_manners()[0].1.as_str()), (vec!["别太客气".to_owned()], "给王总：别太客气"));
+        habits.drop_person("王总").unwrap();
+        let again = folder.habits();
+        assert!(again.people().iter().all(|who| who.name != "王总") && again.manners("王总").is_empty());
+        assert_eq!(id_of(&again, "olk"), "client", "忘了以后，邮件软件还是先当成写给客户");
+    }
+
+    fn id_of(habits: &Habits, app: &str) -> String {
+        habits.reader(app).unwrap().id().to_owned()
+    }
+}

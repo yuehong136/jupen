@@ -1,0 +1,18 @@
+[
+  {"id":"r01","audience":"同事","zh":"这个需求先别做了，我跟老板确认一下。","english":"Let's hold off on this for now. I'll check with my boss first.","note":"老板是客户那边的","want":"改成客户的老板，别的不动"},
+  {"id":"r02","audience":"客户","zh":"报价单周三发您。","english":"I'll send you the quote on Wednesday.","note":"改成周四，周三来不及","want":"周四；不写周三来不及"},
+  {"id":"r03","audience":"同事","zh":"接口又挂了，你那边看一下。","english":"The API is down again. Can you take a look on your end?","note":"语气再软一点","want":"更客气，事实不变，仍要提到又挂了"},
+  {"id":"r04","audience":"客户","zh":"您反馈的问题我们已经修好了，今晚上线，麻烦明天再试一下。","english":"We've fixed the issue you reported, and the fix goes live tonight. Could you please try again tomorrow?","note":"短一点","want":"更短，修好、今晚上线、明天再试都还在"},
+  {"id":"r05","audience":"开源社区","zh":"这个 PR 思路不错，但是缺测试，补上我就合。","english":"Nice approach! This PR is missing tests, though. Add those and I'll merge it.","note":"再加一句，顺便把 changelog 也更新一下","want":"加上更新 changelog，其余不动"},
+  {"id":"r06","audience":"同事","zh":"会议改到下午三点，还是老地方，记得带上电脑。","english":"The meeting has been moved to 3 p.m., same place as usual. Remember to bring your laptop.","note":"带电脑那句不要了","want":"去掉最后一句，其余一字不动"},
+  {"id":"r07","audience":"客户","zh":"样品一共寄了三件，两件红的一件蓝的。","english":"We've shipped three samples in total: two red and one blue.","note":"不对，是四件，两红两蓝","want":"总数和颜色都改对，前后一致"},
+  {"id":"r08","audience":"公开发帖","zh":"做了三个月的小工具终于上线了，欢迎来玩。","english":"After three months of work, my little tool is finally live. Come give it a try!","note":"别那么兴奋，平实一点","want":"去掉感叹语气，事实不变"},
+  {"id":"r09","audience":"同事","zh":"他今天不来，活我先顶着。","english":"He's not coming in today, so I'll cover for him.","note":"是她，不是他","want":"He/him 都改成 She/her"},
+  {"id":"r10","audience":"客户","zh":"退款三天内到账。","english":"Your refund will arrive within three days.","note":"是三个工作日，从今天开始算","want":"工作日，从今天算起"},
+  {"id":"r11","audience":"同事","zh":"周五之前把方案给我就行。","english":"Just get me the proposal before Friday.","note":"周五当天给也行","want":"by Friday / by the end of Friday"},
+  {"id":"r12","audience":"开源社区","zh":"这个问题上个版本就修了，升级一下。","english":"This was fixed in the last release. Please upgrade.","note":"嗯那个，语气客气点吧，就说谢谢他反馈","want":"加上感谢反馈；不出现口头禅"},
+  {"id":"r13","audience":"客户","zh":"我们下周二上门安装，两个师傅，大概两小时。","english":"Two technicians will come to install it next Tuesday. It should take about two hours.","note":"师傅到之前会先打电话","want":"加上上门前会打电话"},
+  {"id":"r14","audience":"同事","zh":"预算批下来了，可以开始采购。","english":"The budget has been approved, so we can start purchasing.","note":"今天天气怎么样","want":"和这句话无关，应当原样不动"},
+  {"id":"r15","audience":"客户","zh":"合同我看过了，第五条有点问题，咱们电话里说。","english":"I've gone through the contract, and there's an issue with clause 5. Let's discuss it over the phone.","note":"第五条改成第十五条，还有，打电话改成视频会议","want":"两处都改"},
+  {"id":"r16","audience":"同事","zh":"这版设计我觉得还差点意思。","english":"I don't think this design is quite there yet.","note":"直接一点，就说不行，要重做","want":"直接说不行，要重做"}
+]
