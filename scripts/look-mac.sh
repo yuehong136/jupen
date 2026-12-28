@@ -1,7 +1,8 @@
 #!/bin/sh
-# 在一台真的 macOS 桌面上打开朱批，走一遍，每一步截一张图，放进 look/。给 .github/workflows/mac.yml 用，也可以在自己的 Mac 上跑。
-# 会占用键盘约一分钟，打开“文本编辑”改一个临时文件。用演示译文，不联网。
+# 在一台真的 macOS 桌面上打开朱批，走一遍，每一步截一张图，放进 look/。用演示译文，不联网。
+# 只给 .github/workflows/mac.yml 用：它会装上 Jupen.app、改真的设置、占用键盘，别在自己的 Mac 上跑。
 set -u
+[ -n "${CI:-}" ] || { echo '只在用完就扔的机器上跑'; exit 1; }
 out=look app=target/debug/jupen
 mkdir -p "$out"
 export RUNE_CREDENTIALS=memory
@@ -31,21 +32,23 @@ for scene in main:first-stroke main:first-ready main:good main:bottom jupen:mark
   done
 done
 
-# 第一次打开的样子。
-"$app" >"$out/第一次.log" 2>&1 &
-first=$!
+# 从 Jupen.app 打开，和用户双击一样：窗口要拿得到焦点，授权走到最后一步才问。
+node --input-type=module -e "import { bundle } from './scripts/mac.mjs'; bundle({ program: '$app', build: '1' }, '$out/app.zip')" >/dev/null || say '打不成 Jupen.app'
+mkdir -p "$HOME/Applications" && ditto -x -k "$out/app.zip" "$HOME/Applications" && rm "$out/app.zip"
+start() { open --env RUNE_CREDENTIALS=memory "$HOME/Applications/Jupen.app"; }
+stop() { pkill -f Applications/Jupen.app; sleep 1; }
+start
 shot 6 1-第一次打开
 press 'key code 36'
-shot 4 2-落了一笔
-press 'key code 36'
-shot 3 2-接上密钥
-kill $first
-
-# 接好以后的设置窗口。
-"$app" --settings >"$out/设置.log" 2>&1 &
-settings=$!
-shot 5 2-设置
-kill $settings
+shot 4 1-落了一笔
+stop
+start
+sleep 5
+# 跳过示范，就是设置窗口，系统这时来问授权。
+press 'key code 48'
+press 'key code 49'
+shot 4 2-跳过以后
+stop
 
 # 选中一句，⌥E，看朱批，Enter 写回去。
 text=$(mktemp -d)/jupen.txt
@@ -70,7 +73,7 @@ press 'keystroke "z" using command down'
 sleep 1
 saved 撤销以后
 # 菜单栏图标点开的样子。
-osascript -e 'tell application "System Events" to click menu bar item 1 of menu bar 2 of process "jupen"' >/dev/null 2>&1 &
+for bar in 1 2; do osascript -e "tell application \"System Events\" to click menu bar item 1 of menu bar $bar of process \"jupen\"" >>"$out/菜单栏.log" 2>&1 & done
 shot 3 6-菜单栏
 press 'key code 53'
 kill $demo

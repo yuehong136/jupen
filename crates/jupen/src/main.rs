@@ -204,6 +204,8 @@ fn app() {
         found.or_else(|| service.is_local().then(String::new))
     };
     let pen = if live { kept().map(|key| Pen::new(key, service)) } else { test_pen }.map(Arc::new);
+    // 从没存过设置，就是第一次打开。
+    let new = live && pen.is_none() && wrong.is_none() && !Setup::exists();
 
     // 窗口和任务栏上的图标，用程序文件里自带的那个（`build.rs` 放进去的，编号是 1）。不说的话，Windows 就画它的默认图标。
     #[cfg(windows)]
@@ -296,8 +298,6 @@ fn app() {
         });
         if live && pen.is_none() {
             // 没有密钥就带着窗口启动：第一帧用处理器画，不等显卡准备好。一出来就能直接粘贴。
-            // 从没存过设置，就是第一次打开。
-            let new = wrong.is_none() && !Setup::exists();
             app.handle().update(move |settings, tx| {
                 settings.first = new.then_some(settings::first::Stage::Stroke);
                 if !new {
@@ -306,6 +306,10 @@ fn app() {
             });
         } else if !open {
             app = app.windowless();
+        }
+        // 只待在菜单栏里的程序，启动时系统不给它焦点，按什么键都没反应。自己要一次。
+        if cfg!(target_os = "macos") && !still {
+            app = app.on_ready(|window| window.focus());
         }
         let window = app.handle();
         let me = window.clone();
@@ -442,8 +446,8 @@ fn app() {
                     window.update(move |settings, _| settings.news = news);
                 });
             }
-            // Wayland 上等密钥和快捷键都好了再问，见 `Desk::ask_for_keys`。
-            if live && !platform::keys::only_to_focus() {
+            // Wayland 上等密钥和快捷键都好了再问，见 `Desk::ask_for_keys`。第一次打开时走到最后一步再问。
+            if live && !new && !platform::keys::only_to_focus() {
                 let window = window.clone();
                 thread::spawn(move || ask_to_be_allowed(&window));
             }
@@ -482,6 +486,7 @@ fn app() {
 
 /// Mac 和 Wayland 上要用户亲手允许，才能按键。没允许就说清楚去哪里点，点完马上能用。别的系统上直接过。
 pub(crate) fn ask_to_be_allowed(window: &rune::AppHandle<settings::Settings>) {
+    use std::sync::atomic::{AtomicBool, Ordering};
     use std::time::Duration;
 
     if platform::keys::only_to_focus() {
@@ -493,15 +498,18 @@ pub(crate) fn ask_to_be_allowed(window: &rune::AppHandle<settings::Settings>) {
         return;
     }
 
+    static ASKING: AtomicBool = AtomicBool::new(false);
     let ask = t!("main.ask");
-    if platform::allowed() {
+    if platform::allowed() || ASKING.swap(true, Ordering::Relaxed) {
         return;
     }
     window.update(move |settings, _| settings.notice = Some(ask.into()));
     window.open();
+    platform::ask();
     while !platform::allowed() {
         std::thread::sleep(Duration::from_secs(1));
     }
+    ASKING.store(false, Ordering::Relaxed);
     window.update(move |settings, _| drop(settings.notice.take_if(|notice| notice == ask)));
 }
 

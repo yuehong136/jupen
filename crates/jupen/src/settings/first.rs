@@ -48,8 +48,23 @@ impl Settings {
         });
     }
 
+    /// 最后一步。Mac 上到这时才请系统问授权：页面上正好说着为什么要。
+    pub(super) fn all_set(&mut self) {
+        self.first = Some(Stage::Ready);
+        self.ask_to_be_allowed();
+    }
+
+    fn ask_to_be_allowed(&self) {
+        if cfg!(target_os = "macos")
+            && let Some(me) = self.me.clone()
+        {
+            thread::spawn(move || crate::ask_to_be_allowed(&me));
+        }
+    }
+
     fn started(&mut self) {
         self.first = None;
+        self.ask_to_be_allowed();
         // 存下来，下次就不是第一次了。
         (self.tell)(Change::Setup(self.setup));
     }

@@ -638,7 +638,7 @@ mod tests {
         for bad in ["../../evil.exe", "/etc/passwd", "a b.exe", "https://evil.example/x.exe"] {
             assert!(open_seal(&seal(&self::payload("9.0.0", bad, b"new"), &pair), key).is_err(), "{bad}");
         }
-        let elsewhere = json!({ "version": "9.0.0", "files": { "macos-aarch64": {} } }).to_string();
+        let elsewhere = json!({ "version": "9.0.0", "files": { "plan9-mips": {} } }).to_string();
         assert_eq!(open_seal(&seal(&elsewhere, &pair), key), Ok(None), "没有给这种电脑的");
     }
 

@@ -11,6 +11,9 @@ pub mod target;
 /// 程序启动时在主线程上叫一次。
 pub fn prepare() {}
 
+/// 只有 Mac 要先请系统弹窗问。
+pub fn ask() {}
+
 /// 程序退出前叫一次。
 pub fn leave() {}
 

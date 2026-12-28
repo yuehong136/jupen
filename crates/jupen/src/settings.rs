@@ -1252,11 +1252,13 @@ mod tests {
         click(&mut runtime, "hotkey", 0.1);
         press(&mut runtime, Key::Text("e".into()), 0.2);
         assert!(runtime.state.notice.is_some() && runtime.state.recording.is_some(), "光一个字母不行，接着等");
-        runtime.key(KeyEvent { key: Key::Command('w'), mods: Mods { ctrl: true, cmd: true, shift: true, ..Mods::default() } });
+        // 在 Mac 上 Ctrl 和 ⌘ 是两个键，在别处 Rune 把它们算成一个。
+        let cmd = !cfg!(target_os = "macos");
+        runtime.key(KeyEvent { key: Key::Command('w'), mods: Mods { ctrl: true, cmd, shift: true, ..Mods::default() } });
         runtime.frame(0.3);
-        assert_eq!(*told.borrow(), ["等快捷键：true", "换成：Ctrl Shift W"]);
+        let new = "Ctrl Shift W".parse::<Combo>().unwrap();
+        assert_eq!(*told.borrow(), ["等快捷键：true".to_owned(), format!("换成：{new}")]);
         assert_eq!(runtime.state.setup.hotkey, Combo::ALT_E, "占上了才算换");
-        let new = "Ctrl Shift W".parse().unwrap();
         runtime.state.bound(Some(new), None);
         assert_eq!(runtime.state.setup.hotkey, new);
     }

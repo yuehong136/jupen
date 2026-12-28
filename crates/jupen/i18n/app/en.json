@@ -100,7 +100,7 @@
   "settings.login.linux": "The system didn’t allow it to open at login",
   "settings.recording": "Press the new keys",
   "settings.hotkey": "Change the shortcut",
-  "settings.waits": "waits in the tray",
+  "settings.waits": "waits for you",
   "settings.stays": "stays closed",
   "settings.at_login": "Open at login",
   "settings.no_model": "pick a model",
@@ -188,8 +188,8 @@
   "key.pick_model": "Pick a model",
   "key.plan_pace": "Using your ChatGPT plan, {{pace}}",
   "key.plan": "Using your ChatGPT plan",
-  "key.good_pace": "All set, {{pace}}. Close this and it waits in the tray",
-  "key.good": "All set. Close this window and it waits in the tray",
+  "key.good_pace": "All set, {{pace}}. Close this and it keeps waiting",
+  "key.good": "All set. Close this window and it keeps waiting",
   "key.sign_out": "Sign out",
   "key.remove": "Remove",
   "key.unsaved": "The key works, but {{system}} wouldn’t save it. You’ll need to paste it again after a restart",
@@ -390,7 +390,7 @@
   "first.login": "Be ready after you sign in",
   "first.login_more": "It uses no CPU until you press the shortcut.",
   "first.place_windows": "No permissions needed. The nib icon starts out hidden under ^ in the taskbar. Drag it out to keep it in sight.",
-  "first.place_mac": "The icon is in the menu bar. To edit text in other apps, allow Jupen under System Settings → Privacy & Security → Accessibility.",
+  "first.place_mac": "The nib icon is in the menu bar at the top. Settings and pause are there.",
   "first.place_linux": "The first time, your desktop asks twice: once for the shortcut, once for typing into apps. Allow both and it won’t ask again.",
   "tray.write": "Write something"
 }

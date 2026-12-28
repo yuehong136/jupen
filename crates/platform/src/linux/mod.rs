@@ -19,6 +19,9 @@ pub fn prepare() {
     std::thread::spawn(atspi::start);
 }
 
+/// 只有 Mac 要先请系统弹窗问。
+pub fn ask() {}
+
 /// 程序退出前叫一次。
 pub fn leave() {
     clipboard::hand_over();

@@ -8,7 +8,6 @@ use std::thread;
 
 use rune::*;
 
-use super::first::Stage;
 use super::{Change, Link, Settings};
 use crate::pasted::{self, Owner, Pasted};
 use crate::pen::{Pen, Trouble, USAGE_PAGE};
@@ -347,7 +346,7 @@ pub(super) fn view(s: &Settings) -> El {
             };
             let bar = bar.child(say(&words));
             if s.first.is_some() {
-                let next = button(t!("first.next"), "Enter", true).on_press(|s: &mut Settings| s.first = Some(Stage::Ready));
+                let next = button(t!("first.next"), "Enter", true).on_press(|s: &mut Settings| s.all_set());
                 return bar.child(another(false)).child(next);
             }
             if service.is_local() {

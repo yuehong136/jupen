@@ -19,7 +19,7 @@ mod system;
 #[path = "win/mod.rs"]
 mod system;
 
-pub use system::{allowed, clipboard, keys, leave, mic, passage, place, prepare, selection, target};
+pub use system::{allowed, ask, clipboard, keys, leave, mic, passage, place, prepare, selection, target};
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};

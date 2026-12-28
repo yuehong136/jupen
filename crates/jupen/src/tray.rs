@@ -32,7 +32,12 @@ pub enum Pick {
 
 pub fn start(id: &str, name: &'static str, pick: impl Fn(Pick) + Send + Sync + 'static) -> Result<(), TrayError> {
     // 单色图，系统会按任务栏的深浅自动上色。
-    let icon = TrayIcon::from_png(include_bytes!("../assets/nib.png"))?.template(true);
+    // Mac 的菜单栏图标四周要留白，不然比旁边的都大一圈。
+    #[cfg(target_os = "macos")]
+    let nib = include_bytes!("../assets/nib-mac.png");
+    #[cfg(not(target_os = "macos"))]
+    let nib = include_bytes!("../assets/nib.png");
+    let icon = TrayIcon::from_png(nib)?.template(true);
     let spec = TraySpec::new(id, name, icon).tooltip(tooltip(name)).menu(menu());
     let tray = Tray::new(spec, move |event| match event {
         TrayEvent::Activate { .. } => pick(Pick::Settings),

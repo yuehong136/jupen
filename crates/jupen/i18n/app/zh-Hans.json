@@ -188,8 +188,8 @@
   "key.pick_model": "选模型",
   "key.plan_pace": "用的是你的 ChatGPT 套餐，{{pace}}",
   "key.plan": "用的是你的 ChatGPT 套餐",
-  "key.good_pace": "接好了，{{pace}}。关掉窗口也在托盘待命",
-  "key.good": "接好了。关掉这个窗口，它也在托盘里待命",
+  "key.good_pace": "接好了，{{pace}}。关掉窗口也在待命",
+  "key.good": "接好了。关掉这个窗口，它也在待命",
   "key.sign_out": "退出",
   "key.remove": "删掉",
   "key.unsaved": "密钥能用，但 {{system}} 没让存，重启后要重填",
@@ -390,7 +390,7 @@
   "first.login": "开机后自动待命",
   "first.login_more": "平时不占处理器，按下快捷键才醒。",
   "first.place_windows": "不用给任何许可。笔的图标默认收在任务栏右边的 ^ 里，把它拖出来，就一直看得见。",
-  "first.place_mac": "图标在屏幕顶上的菜单栏里。要改别的软件里的字，得在“系统设置 → 隐私与安全性 → 辅助功能”里允许它。",
+  "first.place_mac": "笔的图标在屏幕顶上的菜单栏里，设置和暂停都在那儿。",
   "first.place_linux": "第一次用时，桌面会问两次：让不让用快捷键，让不让往软件里写。都允许就好，以后不再问。",
   "tray.write": "写一句"
 }

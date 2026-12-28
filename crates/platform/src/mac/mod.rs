@@ -13,11 +13,8 @@ pub mod place;
 pub mod selection;
 pub mod target;
 
-/// 程序启动时在主线程上叫一次：没有授权就请系统问用户，再认一遍键盘布局。
+/// 程序启动时在主线程上叫一次：认一遍键盘布局。
 pub fn prepare() {
-    if !allowed() {
-        access::ask();
-    }
     if let Some(main) = objc2::MainThreadMarker::new() {
         keys::learn_layout(main);
     }
@@ -25,6 +22,11 @@ pub fn prepare() {
 
 /// 程序退出前叫一次。
 pub fn leave() {}
+
+/// 请系统弹窗问用户让不让。
+pub fn ask() {
+    access::ask();
+}
 
 /// 用户允许我们读字和按键了。
 pub fn allowed() -> bool {

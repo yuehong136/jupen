@@ -440,6 +440,12 @@ impl Desk {
             self.settings.open();
             return self.settings.update(|settings, tx| settings.first_stroke(tx));
         }
+        // Mac 上没有授权就什么也读不到，与其没反应，不如说清楚差哪一步。
+        if cfg!(target_os = "macos") && !platform::allowed() {
+            let settings = self.settings.clone();
+            thread::spawn(move || crate::ask_to_be_allowed(&settings));
+            return self.settings.open();
+        }
         let began = Instant::now();
         let Some(capture) = capture(Reading::Auto, TAP) else { return };
         // 密码框里不出现，也不读取。我们自己的纸条开着时，再按一次不算。

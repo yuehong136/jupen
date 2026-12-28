@@ -1116,7 +1116,7 @@ mod tests {
         let mut s = slip();
         s.begin("先别急着做".into());
         assert_eq!(s.take(Step::Failed(Trouble::Slow)), Todo::Stuck);
-        assert!(s.status().ends_with("再按 Alt E 试一次"), "{}", s.status());
+        assert!(s.status().ends_with(&format!("再按 {} 试一次", crate::combo::Combo::ALT_E)), "{}", s.status());
         s.begin("先别急着做".into());
         s.take(Step::Failed(Trouble::NoMoney));
         assert!(!s.status().contains("再按"), "没钱时再按也没用");
