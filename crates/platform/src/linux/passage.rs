@@ -90,9 +90,10 @@ pub fn select(text: &str) -> bool {
         let element = focused().ok()?.innermost();
         let here = Here::read(&element)?;
         (same_form(&here.text) == same_form(text)).then_some(())?;
-        element.select(here.from, here.to).then_some(())?;
         let began = Instant::now();
         while began.elapsed() < SELECTED_WITHIN {
+            // 软件忙的时候会答“没选成”，其实只是慢。不听它怎么说，只看是不是真的选中了。
+            element.select(here.from, here.to);
             if element.selected_text().is_some_and(|now| same_form(&now) == same_form(text)) {
                 return Some(());
             }

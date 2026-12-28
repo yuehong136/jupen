@@ -573,7 +573,7 @@ fn sentence(s: &Settings, ink: &Ink) -> El {
         .children(s.setup.service.hears().then(|| plain(t!("settings.say.talk"))))
         .child(who)
         .child(stay)
-        .children(s.notice.clone().map(|notice| text(notice).font(SMALL).color(ink.text).role("alert").pt(6.0)))
+        .children(s.notice.clone().map(|notice| text(notice).font(SMALL).color(ink.text).role("alert").pt(6.0).w_full().wrap()))
 }
 
 /// 把一句话排开：字是字，空是能点的词。太长就折行，词后面的标点跟着词走，不会单独掉到下一行。
@@ -995,12 +995,12 @@ fn live(s: &Settings, ink: &Ink) -> El {
                 .children(s.live.iter().map(|app| switch(app, true)))
                 .children(s.nearby.iter().map(|app| switch(app, false))),
         )
-        .children((!s.live.is_empty()).then(|| text(note).font(FINE).color(ink.mute)))
+        .children((!s.live.is_empty()).then(|| text(note).font(FINE).color(ink.mute).w_full().wrap()))
 }
 
 fn fine_print(s: &Settings, ink: &Ink) -> El {
     let service = s.setup.service;
-    let line = |words: &str| text(words.to_owned()).font(FINE).color(ink.mute);
+    let line = |words: &str| text(words.to_owned()).font(FINE).color(ink.mute).w_full().wrap();
     let whose = if service.plan {
         t!("settings.fine.plan", vault = brand::vault())
     } else if service.is_openai() {

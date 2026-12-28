@@ -314,7 +314,10 @@ fn app() {
         let window = app.handle();
         let me = window.clone();
         let _ = known.set(window.clone());
-        window.update(move |settings, _| (settings.me, settings.notice) = (Some(me), wrong));
+        window.update(move |settings, _| {
+            settings.me = Some(me);
+            settings.notice = wrong.or(settings.notice.take());
+        });
 
         let overlay = |name, keys| {
             let spec = OverlaySpec::new(name, (560.0, 320.0), view::view);
@@ -560,6 +563,10 @@ const WINDOW_SCENES: &[(&str, fn(&mut settings::Settings))] = &[
     ("prompts-own", |s| s.scene_prompts(true)),
     ("local", |s| s.scene_who(service::Service::new("localhost:11434/v1", "qwen3:30b-a3b-instruct").ok())),
     ("recording", |s| s.scene_recording()),
+    ("ask", |s| {
+        s.found(None);
+        s.notice = Some(t!("main.ask_apps").into());
+    }),
     ("trouble", |s| s.link = settings::Link::Trouble(pen::Trouble::NoMoney)),
     ("forget", |s| s.link = settings::Link::Forgetting),
     ("crowded", |s| s.scene_crowded()),

@@ -89,7 +89,8 @@ pub fn select(text: &str) -> bool {
         let (from, now) = paragraph(&all, usize::try_from(caret.location).ok()?);
         (same_form(&now) == same_form(text)).then_some(())?;
         let range = CFRange { location: from as isize, length: now.encode_utf16().count() as isize };
-        element.set("AXSelectedTextRange", ax::pack(&range, AXValueType::CFRange)?.as_ref()).then_some(())?;
+        // 软件忙的时候会答超时，其实只是慢。不看它怎么答，看下面是不是真的选中了。
+        element.set("AXSelectedTextRange", ax::pack(&range, AXValueType::CFRange)?.as_ref());
         let began = Instant::now();
         while began.elapsed() < SELECTED_WITHIN {
             if element.string("AXSelectedText").is_some_and(|now| same_form(&now) == same_form(text)) {

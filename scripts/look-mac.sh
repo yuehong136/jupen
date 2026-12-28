@@ -25,6 +25,10 @@ within() {
   wait $it
 }
 sw_vers | tee "$out/说了什么.txt"
+# 慢的机器上，“文本编辑”第一次打开要好几分钟，先让它在后面开着。
+text=$(mktemp -d)/jupen.txt
+printf '这个需求先别急着做，等我跟老板对一下再说' >"$text"
+open -g -a TextEdit "$text"
 
 for scene in main:first-stroke main:first-ready main:good main:bottom jupen:marks jupen:asked jupen:read-long; do
   for theme in light dark; do
@@ -45,29 +49,34 @@ stop
 start
 sleep 5
 # 跳过示范，就是设置窗口，系统这时来问授权。窗口宽 640、高 690，“跳过”在右下。
-osascript >>"$out/跳过.log" 2>&1 <<'END'
-tell application "System Events" to tell (first process whose name is "jupen")
-  set {x, y} to position of window 1
-  click at {x + 437, y + 636}
-end tell
+osascript -l JavaScript >>"$out/跳过.log" 2>&1 <<'END'
+ObjC.import('CoreGraphics')
+const [x, y] = Application('System Events').processes.byName('jupen').windows[0].position()
+for (const kind of [$.kCGEventMouseMoved, $.kCGEventLeftMouseDown, $.kCGEventLeftMouseUp]) {
+  $.CGEventPost($.kCGHIDEventTap, $.CGEventCreateMouseEvent($(), kind, $.CGPointMake(x + 437, y + 636), 0))
+  delay(0.2)
+}
 END
 shot 6 2-跳过以后
 stop
 
 # 选中一句，⌥E，看朱批，Enter 写回去。
-text=$(mktemp -d)/jupen.txt
-printf '这个需求先别急着做，等我跟老板对一下再说' >"$text"
 open -a TextEdit "$text"
-# 慢的机器上，软件开了，窗口还没出来。
-for i in $(seq 60); do
-  [ "$(osascript -e 'tell application "System Events" to count windows of process "TextEdit"' 2>/dev/null)" = 1 ] && break
-  sleep 1
-done
-say "等文本编辑的窗口：${i} 秒"
+windows() { osascript -e 'tell application "System Events" to count windows of process "TextEdit"' 2>/dev/null; }
+# 慢的机器上，软件开了，窗口还没出来。等不到就新建一个，把字贴进去。
+for i in $(seq 180); do [ "$(windows)" = 1 ] && break; sleep 1; done
+if [ "$(windows)" != 1 ]; then
+  open -a TextEdit
+  press 'keystroke "n" using command down'
+  sleep 3
+  LC_CTYPE=UTF-8 pbcopy <"$text"
+  press 'keystroke "v" using command down'
+fi
+say "等文本编辑的窗口：${i} 秒，现在有 $(windows) 个"
 "$app" --demo --tray >"$out/演示.log" 2>&1 &
 demo=$!
 sleep 5
-open -a TextEdit "$text"
+open -a TextEdit
 sleep 2
 press 'keystroke "a" using command down'
 sleep 1
@@ -76,12 +85,11 @@ shot 1 3-初稿
 shot 4 4-朱批
 press 'key code 36'
 shot 2 5-写回去以后
-# 存盘再读文件：直接问“文本编辑”要另一项授权。
-saved() { press 'keystroke "s" using command down'; sleep 2; say "$1，文本编辑里是：$(cat "$text")"; }
-saved 写回以后
+written() { say "$1，文本编辑里是：$(osascript -e 'tell application "System Events" to value of text area 1 of scroll area 1 of window 1 of process "TextEdit"' 2>&1)"; }
+written 写回以后
 press 'keystroke "z" using command down'
 sleep 1
-saved 撤销以后
+written 撤销以后
 # 菜单栏图标点开的样子。
 for bar in 1 2; do osascript -e "tell application \"System Events\" to click menu bar item 1 of menu bar $bar of process \"jupen\"" >>"$out/菜单栏.log" 2>&1 & done
 shot 3 6-菜单栏

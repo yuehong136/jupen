@@ -298,9 +298,11 @@ impl Element {
         Some((from != to).then(|| (from.min(to), from.max(to))))
     }
 
-    pub fn select(&self, from: i32, to: i32) -> bool {
-        let changed: Option<bool> = self.ask(TEXT, "SetSelection", &(0i32, from, to));
-        changed == Some(true) || self.ask(TEXT, "AddSelection", &(from, to)) == Some(true)
+    /// 请它选中这一截。答得不准，成没成要自己再看。
+    pub fn select(&self, from: i32, to: i32) {
+        if self.ask(TEXT, "SetSelection", &(0i32, from, to)) != Some(true) {
+            let _: Option<bool> = self.ask(TEXT, "AddSelection", &(from, to));
+        }
     }
 
     /// 选中的文字，嵌在里面的控件也算上。
