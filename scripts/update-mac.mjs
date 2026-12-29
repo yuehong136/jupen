@@ -158,6 +158,38 @@ check(back?.allowed === true && back?.key === true, '换回来以后，授权和
 await quit()
 ask('launchctl', ['unsetenv', 'JUPEN_CRASH'])
 
+// 五、没人碰电脑时自己换上，不弹窗口；用户不喜欢，点一下换回上一版。
+rmSync(join(cache, 'update/bad'), { force: true })
+ask('launchctl', ['setenv', 'JUPEN_AWAY', '1'])
+open()
+const unseen = await settled(90, now => now.version === '0.1.2' && 'key' in now)
+check(unseen, '没人的时候自己换上了')
+check(unseen?.allowed === true && unseen?.key === true, '授权和密钥都跟着过来')
+await sleep(1500)
+shot('更新-没人时换上以后')
+ask('launchctl', ['unsetenv', 'JUPEN_AWAY'])
+open()
+await sleep(2500)
+shot('更新-改了什么')
+const pressed = ask('osascript', ['-e', `tell application "System Events" to tell (first process whose bundle identifier is "${ID}")
+  repeat with one in (get entire contents of window 1)
+    try
+      if role of one is "AXButton" and (name of one is "Go back" or description of one is "Go back") then
+        perform action "AXPress" of one
+        return "pressed"
+      end if
+    end try
+  end repeat
+end tell`])
+if (!pressed.stdout.includes('pressed')) say(`      没点到：${pressed.stderr.trim()}`)
+const returned = await settled(40, now => now.version === '0.1.1' && 'key' in now)
+check(returned?.allowed === true && returned?.key === true, '点“换回上一版”，回到了上一版，授权和密钥都在')
+await sleep(1500)
+shot('更新-换回来了')
+await sleep(6000)
+check(status().version === '0.1.1' && !existsSync(join(cache, 'update/ready.json')), '换回来的那一版不再装')
+await quit()
+
 if (bad) for (const log of ['jupen.log']) if (existsSync(join(cache, log))) copyFileSync(join(cache, log), join(out, `更新-${log}`))
 forget()
 rmSync(home, { recursive: true, force: true })

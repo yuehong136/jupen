@@ -212,6 +212,14 @@ try {
   await sleep(3000)
   say(running() && !shown(), '换完还开着，没有弹出窗口')
 
+  // 再打开设置，说了改了什么；点“换回上一版”就回去，那一版不再装。
+  start(program)
+  const returned = JSON.parse(execFileSync('pwsh', ['-NoProfile', '-File', join(import.meta.dirname, 'window.ps1'), program, '-Press', '换回上一版'], { encoding: 'utf8' })).pressed
+  say(returned && await until(20, () => which(program) === reissued && running()), '设置里说了改了什么，点一下换回了上一版')
+  await sleep(6000)
+  say(which(program) === reissued && !existsSync(join(update, 'ready.json')) && existsSync(bad), '换回来的那一版不再装')
+  if (existsSync(bad)) rmSync(bad)
+
   }
 
   if (part !== '更新' && part !== '改名') {
