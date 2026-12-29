@@ -6,12 +6,12 @@ What changed in each version, in English and then in Chinese. Both go on the rel
 
 ## 0.1.1
 
-Mostly fixes for macOS, from the first people who tried it.
+Mostly fixes for macOS, from the first people who tried it. We have no Mac with macOS 27.3 to test on, so if you do, [tell us how it goes](https://github.com/yuehong136/jupen/issues/new/choose).
 
 - On macOS, the shortcut now always opens the slip. If macOS hasn’t allowed Jupen to read other apps yet, you can still write there, and a button takes you to the right page in System Settings
 - On macOS 27.3 and newer, Jupen works when you allow it in only some apps
 - On macOS, the slip no longer covers the input method’s candidate window
-- On macOS, you can type Chinese in the slip again. Pinyin used to come out as plain letters, because Jupen asked about the keyboard too early when it started
+- On macOS, you can type Chinese in the slip. Pinyin came out as plain letters before, because Jupen asked about the keyboard too early when it started
 - On macOS, holding the shortcut to speak works with every provider. If yours has no dictation, your Mac’s own takes over, with no key and no cost
 - On other systems, if your provider can’t take dictation, the slip says what you need instead of offering to try again
 - After you allow Jupen in System Settings, go back to your app and it picks up where you left off
@@ -19,7 +19,7 @@ Mostly fixes for macOS, from the first people who tried it.
 
 ### 中文
 
-主要是修好第一批用 Mac 的人遇到的问题。
+主要是修好第一批用 Mac 的人遇到的问题。我们手上没有 macOS 27.3 的 Mac，你要是在用，[告诉我们结果](https://github.com/yuehong136/jupen/issues/new/choose)。
 
 - Mac 上按快捷键，一定会打开纸条。系统还没允许朱批读别的软件时，也能先在上面写，旁边的按钮带你去系统设置里允许
 - macOS 27.3 起，只允许几个软件也能用
