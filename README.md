@@ -116,7 +116,7 @@ The judges were two Claude reviewers, not bilingual people, so read these as a d
 
 ## Where it stands
 
-Version 0.1.3, and early.
+Version 0.1.4, and early.
 
 | | |
 | --- | --- |
