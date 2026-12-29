@@ -34,6 +34,10 @@ const server = createServer((request, response) => {
 })
 await new Promise(done => server.listen(18765, '127.0.0.1', done))
 
+// 用自己新建的钥匙串，知道密码，后面才锁得上又开得了。
+const chain = join(homedir(), 'Library/Keychains/jupen-trial.keychain-db')
+for (const words of [['create-keychain', '-p', 'trial', chain], ['set-keychain-settings', chain], ['list-keychains', '-d', 'user', '-s', chain], ['default-keychain', '-d', 'user', '-s', chain], ['unlock-keychain', '-p', 'trial', chain]]) execFileSync('security', words)
+
 const zips = {}
 for (const release of ['0.1.0-202601010900', '0.1.1-202601021800', '0.1.2-202601031200']) {
   const [version, build] = release.split('-')
@@ -188,6 +192,26 @@ await sleep(1500)
 shot('更新-换回来了')
 await sleep(6000)
 check(status().version === '0.1.1' && !existsSync(join(cache, 'update/ready.json')), '换回来的那一版不再装')
+await quit()
+
+// 六、一锁屏就换，不用等人走开很久；可是钥匙串也锁着时先不换，免得换完又问密码。
+const onLock = () => ask('ioreg', ['-n', 'Root', '-d1', '-a']).stdout.includes('CGSSessionScreenIsLocked')
+rmSync(join(cache, 'update/bad'), { force: true })
+ask('launchctl', ['setenv', 'JUPEN_AWAY', '3600'])
+open()
+const waiting = await until(60, () => existsSync(join(cache, 'update/ready.json')) && status().key === true)
+await sleep(4000)
+check(waiting && status().version === '0.1.1', '屏幕没锁，人也没走开很久，先不换')
+ask('security', ['lock-keychain', chain])
+ask('osascript', ['-e', 'tell application "System Events" to keystroke "q" using {control down, command down}'])
+if (await until(10, onLock)) {
+  await sleep(8000)
+  check(requirement(home) && ask(program, ['--version']).stdout.includes('0.1.1'), '锁屏了，可钥匙串也锁着，先不换')
+  ask('security', ['unlock-keychain', '-p', 'trial', chain])
+  const locked = await settled(60, now => now.version === '0.1.2' && 'key' in now)
+  check(locked?.allowed === true && locked?.key === true, '钥匙串开了，锁着屏就换上了，授权和密钥都在')
+} else say('      这台机器锁不上屏，锁屏就换这一项没测')
+ask('launchctl', ['unsetenv', 'JUPEN_AWAY'])
 await quit()
 
 if (bad) for (const log of ['jupen.log']) if (existsSync(join(cache, log))) copyFileSync(join(cache, log), join(out, `更新-${log}`))

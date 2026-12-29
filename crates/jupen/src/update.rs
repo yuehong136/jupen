@@ -14,7 +14,7 @@ use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
-use std::sync::{LazyLock, OnceLock};
+use std::sync::{LazyLock, Once, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -48,8 +48,8 @@ const FIRST_LOOK: Duration = Duration::from_secs(if brand::TRIAL { 2 } else { 15
 const EVERY: Duration = Duration::from_secs(4 * 60 * 60);
 /// 比这还大就不对劲了。
 const BIGGEST: u64 = 400 << 20;
-/// 键盘鼠标这么久没动，就当用户走开了。
-pub const AWAY: Duration = Duration::from_secs(if brand::TRIAL { 2 } else { 5 * 60 });
+/// 键盘鼠标这么久没动，就当用户走开了。锁了屏不用等。
+const AWAY: Duration = Duration::from_secs(5 * 60);
 /// 上一句英文还可能要找回来，它只在内存里，这么久以内不换。
 pub const LAST_MATTERS: Duration = Duration::from_secs(if brand::TRIAL { 0 } else { 30 * 60 });
 const GLANCE: Duration = Duration::from_secs(if brand::TRIAL { 1 } else { 30 });
@@ -419,14 +419,16 @@ fn unhex(text: &str) -> Option<Vec<u8>> {
 
 /// 新版备好以后，用户每次走开都告诉一声，由界面那头看能不能换。
 pub fn when_away(tell: impl Fn() -> bool + Send + 'static) {
-    // 实测更新时电脑一直没人动，别的几项要它先别动手。
-    if by_hand() || (brand::TRIAL && std::env::var_os("JUPEN_AWAY").is_none()) {
+    // 实测更新时电脑一直没人动，别的几项要它先别动手。要它动手的，写明几秒算走开。
+    let asked = || std::env::var("JUPEN_AWAY").ok()?.parse().ok().map(Duration::from_secs);
+    let Some(away) = (if brand::TRIAL { asked() } else { Some(AWAY) }) else { return };
+    if by_hand() {
         return;
     }
     thread::spawn(move || {
         loop {
             thread::sleep(GLANCE);
-            if platform::passage::idle() >= AWAY && !tell() {
+            if (platform::passage::idle() >= away || platform::passage::locked()) && !tell() {
                 return;
             }
         }
@@ -475,6 +477,11 @@ pub fn go_back() -> Result<(), &'static str> {
 pub fn switch(release: &Release, more: &[&str]) -> Result<bool, &'static str> {
     if by_hand() {
         return Command::new("open").arg(PAGE).spawn().map(|_| false).map_err(|_| t!("update.no_page"));
+    }
+    if more.contains(&UNSEEN) && !Keys::in_hand() {
+        static SAID: Once = Once::new();
+        SAID.call_once(|| log!("新版备好了，先不换：钥匙串锁着"));
+        return Ok(false);
     }
     let folder = folder().ok_or(t!("update.missing"))?;
     let new = folder.join(download_name(release));

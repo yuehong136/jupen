@@ -4,9 +4,10 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use objc2_application_services::AXValueType;
-use objc2_core_foundation::{CFDictionary, CFNumber, CFRange, CFString, CFType};
+use objc2_core_foundation::{CFBoolean, CFDictionary, CFNumber, CFRange, CFString, CFType};
 use objc2_core_graphics::{
-    CGEventSource, CGEventSourceStateID, CGEventType, CGWindowListCopyWindowInfo, CGWindowListOption, kCGWindowOwnerPID,
+    CGEventSource, CGEventSourceStateID, CGEventType, CGSessionCopyCurrentDictionary, CGWindowListCopyWindowInfo, CGWindowListOption,
+    kCGWindowOwnerPID,
 };
 
 use crate::common::paragraph;
@@ -116,6 +117,17 @@ const INPUTS: [CGEventType; 5] =
 pub fn idle() -> Duration {
     let ago = |kind| CGEventSource::seconds_since_last_event_type(CGEventSourceStateID::CombinedSessionState, kind);
     Duration::try_from_secs_f64(INPUTS.into_iter().map(ago).fold(f64::MAX, f64::min)).unwrap_or(Duration::MAX)
+}
+
+/// 锁屏了没有。问不出来就当没锁。
+pub fn locked() -> bool {
+    let Some(session) = CGSessionCopyCurrentDictionary() else { return false };
+    // 只有锁着的时候才有这一项。
+    let session = unsafe { session.cast_unchecked::<CFString, CFType>() };
+    session.get(&CFString::from_str("CGSSessionScreenIsLocked")).is_some_and(|locked| {
+        locked.downcast_ref::<CFBoolean>().is_some_and(CFBoolean::as_bool)
+            || locked.downcast_ref::<CFNumber>().and_then(CFNumber::as_i64).is_some_and(|locked| locked != 0)
+    })
 }
 
 /// 用户碰过几次键盘和鼠标，用来看期间有没有再动过。

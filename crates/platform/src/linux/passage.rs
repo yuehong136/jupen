@@ -5,6 +5,7 @@ use std::sync::{LazyLock, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use rune_dbus::Connection;
 use x11rb::protocol::xproto::{ConnectionExt as _, MapState};
 
 use crate::common::paragraph;
@@ -116,6 +117,15 @@ pub fn front() -> isize {
 /// 用户多久没碰键盘和鼠标了。只有时间，不知道按的是什么。
 pub fn idle() -> Duration {
     x::idle().unwrap_or(Duration::ZERO)
+}
+
+/// 锁屏了没有。问不出来就当没锁。Wayland 上问不到空闲多久，只能靠它知道人走开了。
+pub fn locked() -> bool {
+    const PLACES: [(&str, &str); 2] =
+        [("org.gnome.ScreenSaver", "/org/gnome/ScreenSaver"), ("org.freedesktop.ScreenSaver", "/org/freedesktop/ScreenSaver")];
+    let Ok(bus) = Connection::session() else { return false };
+    let active = |(name, at)| bus.call(Some(name), at, Some(name), "GetActive", &(), Duration::from_secs(2)).unwrap_or(false);
+    PLACES.into_iter().any(active)
 }
 
 /// 用户最后一次碰键盘或鼠标的标记，用来看期间有没有再动过。

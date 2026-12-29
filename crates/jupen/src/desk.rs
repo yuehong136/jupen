@@ -290,14 +290,15 @@ impl Desk {
                     self.watcher.pause(self.paused);
                     tray::pause(self.paused);
                 }
-                // 手头没有东西，趁这时换上新版。
-                Event::Away
-                    if self.open.is_none()
-                        && self.talk.is_none()
-                        && self.owed.is_none()
-                        && self.used.is_none_or(|at| at.elapsed() >= update::LAST_MATTERS) =>
-                {
-                    self.settings.update(|settings, _| settings.switch_unseen());
+                // 手头没有东西，就趁这时换上新版。
+                Event::Away => {
+                    let all = [
+                        (self.open.is_some() || self.talk.is_some(), "纸条开着"),
+                        (self.owed.is_some(), "授权还没走完"),
+                        (self.used.is_some_and(|at| at.elapsed() < update::LAST_MATTERS), "刚写过，英文可能还要找回来"),
+                    ];
+                    let holds = all.into_iter().find_map(|(holds, why)| holds.then_some(why));
+                    self.settings.update(move |settings, _| settings.switch_unseen(holds));
                 }
                 // 上一次留下的，不管了。
                 _ => {}

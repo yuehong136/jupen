@@ -33,6 +33,19 @@ impl Keys {
         keys
     }
 
+    /// 每一把现在都读得到。锁屏时钥匙串可能也锁着，读不到的交不过去，换完又要用户输密码。
+    #[cfg(target_os = "macos")]
+    pub fn in_hand() -> bool {
+        let _quiet = security_framework::os::macos::keychain::SecKeychain::disable_user_interaction();
+        let vault = Credentials::system();
+        crate::vault::names().iter().all(|name| vault.read(name).is_ok())
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    pub fn in_hand() -> bool {
+        true
+    }
+
     /// 请另一版接过去。它没接稳就自己存回来。
     pub fn give(&self, to: &Path) {
         if self.0.is_empty() {

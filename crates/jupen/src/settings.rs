@@ -169,6 +169,8 @@ pub struct Settings {
     pub arrived: Option<Arrived>,
     /// 窗口开着，哪怕被别的窗口盖住了。画过一次就是开了，关掉时改回来。
     pub on_screen: Cell<bool>,
+    /// 新版备好了却没换，上次是因为什么。
+    held: Option<&'static str>,
     /// 纸条上没写进去的那句话，和纸条共用。
     pub kept: Kept,
     /// 要用户知道的一件事，比如快捷键被占用了。
@@ -229,6 +231,7 @@ impl Settings {
             switching: false,
             arrived: None,
             on_screen: Cell::new(false),
+            held: None,
             kept: Kept::default(),
             notice: None,
             missing: None,
@@ -401,13 +404,31 @@ impl Settings {
         self.renew(&["--open"]);
     }
 
-    /// 趁用户不在换上。窗口开着、有话没写进去、密钥正在验或没存下来、正在搬家，就等下次。
-    pub fn switch_unseen(&mut self) {
-        let settled = matches!(self.link, Link::Good | Link::Typing { .. });
-        let busy = self.on_screen.get() || self.relocating || self.proving || !self.kept.borrow().is_empty();
-        if settled && !busy && !update::by_hand() {
+    /// 趁用户不在换上。`desk` 是纸条那头还有什么没了结。为什么没换记在日志里，免得一直不换也没人知道。
+    pub fn switch_unseen(&mut self, desk: Option<&'static str>) {
+        if update::by_hand() || !matches!(self.news, News::Ready(_)) {
+            return;
+        }
+        let holds = desk.or_else(|| self.holds());
+        if let Some(why) = holds.filter(|_| holds != self.held) {
+            log!("新版备好了，先不换：{why}");
+        }
+        self.held = holds;
+        if holds.is_none() {
             self.renew(&[update::UNSEEN]);
         }
+    }
+
+    /// 这时换新版会打断或弄丢什么。
+    fn holds(&self) -> Option<&'static str> {
+        let settled = matches!(self.link, Link::Good | Link::Typing { .. });
+        let all = [
+            (self.on_screen.get(), "设置窗口开着"),
+            (self.relocating, "正在搬家"),
+            (self.proving || !settled, "密钥还没弄好"),
+            (!self.kept.borrow().is_empty(), "有话没写进去"),
+        ];
+        all.into_iter().find_map(|(holds, why)| holds.then_some(why))
     }
 
     /// 看过了，上一版可以删了。

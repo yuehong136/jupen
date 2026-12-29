@@ -7,6 +7,9 @@ use std::time::{Duration, Instant};
 
 use windows::Win32::Foundation::{HWND, RECT};
 use windows::Win32::Graphics::Dwm::{DWMWA_CLOAKED, DwmGetWindowAttribute};
+use windows::Win32::System::RemoteDesktop::{
+    WTS_CURRENT_SESSION, WTS_SESSIONSTATE_LOCK, WTSFreeMemory, WTSINFOEXW, WTSQuerySessionInformationW, WTSSessionInfoEx,
+};
 use windows::Win32::System::SystemInformation::GetTickCount;
 use windows::Win32::UI::Accessibility::{
     IUIAutomation, IUIAutomationElement, IUIAutomationTextEditPattern, IUIAutomationTextPattern, IUIAutomationTextRange,
@@ -18,6 +21,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     FindWindowExW, GWL_EXSTYLE, GetForegroundWindow, GetWindowLongW, GetWindowRect, GetWindowThreadProcessId, IsWindowVisible,
     WS_EX_TOPMOST,
 };
+use windows::core::PWSTR;
 
 use crate::common::is_blank;
 use crate::place::{self, Area};
@@ -68,6 +72,19 @@ pub fn front() -> isize {
 /// 用户多久没碰键盘和鼠标了。只有时间，不知道按的是什么。
 pub fn idle() -> Duration {
     Duration::from_millis(u64::from(unsafe { GetTickCount() }.wrapping_sub(last_input())))
+}
+
+/// 锁屏了没有。问不出来就当没锁。
+pub fn locked() -> bool {
+    let (mut info, mut size) = (PWSTR::null(), 0);
+    if unsafe { WTSQuerySessionInformationW(None, WTS_CURRENT_SESSION, WTSSessionInfoEx, &mut info, &mut size) }.is_err() {
+        return false;
+    }
+    let all = info.0.cast::<WTSINFOEXW>();
+    let known = size as usize >= size_of::<WTSINFOEXW>() && unsafe { (*all).Level } == 1;
+    let locked = known && unsafe { (*all).Data.WTSInfoExLevel1.SessionFlags } == WTS_SESSIONSTATE_LOCK as i32;
+    unsafe { WTSFreeMemory(info.0.cast()) };
+    locked
 }
 
 /// 用户上一次碰键盘或鼠标的时刻，用来看期间有没有再动过。
