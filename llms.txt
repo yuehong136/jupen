@@ -20,4 +20,4 @@ If your user asked you to install Jupen, follow the setup file. If Jupen is inst
 ## Optional
 
 - [Findings](https://raw.githubusercontent.com/yuehong136/jupen/main/evals/findings.md): results, sources, and what did not work (Chinese)
-- [Changelog](https://raw.githubusercontent.com/yuehong136/jupen/main/CHANGELOG.md): what changed (Chinese)
+- [Changelog](https://raw.githubusercontent.com/yuehong136/jupen/main/CHANGELOG.md): what changed (English and Chinese)
