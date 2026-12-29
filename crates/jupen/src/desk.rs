@@ -13,7 +13,7 @@ use platform::mic::{self, Mic};
 use platform::passage::{self, Passage};
 use platform::place::{self, Area, Place};
 use platform::target::{Kind, Target};
-use platform::{Blocked, Capture, How, Outcome, Reading, Report, Why, capture, write_back};
+use platform::{Blocked, Capture, How, Outcome, Reading, Report, Why, capture, write_back, write_lines};
 use rune::{AppHandle, DisplayTarget, OverlayHandle, OverlayPlacement};
 
 use crate::brand;
@@ -27,7 +27,7 @@ use crate::live::{Act, Watcher};
 use crate::pen::{Lesson, Pen, Trouble};
 use crate::settings::{Change, Link, Settings};
 use crate::setup::{self, Setup};
-use crate::slip::{Aside, Press, Slip, Step, Task, Todo, Voice, has_chinese, is_foreign};
+use crate::slip::{Aside, Press, Slip, Step, Task, Todo, Voice, has_chinese, is_foreign, with_source};
 use crate::{tray, update};
 
 /// 写入后头这么久多按的 Enter 会被拦下，免得把刚写好的话发出去。
@@ -982,14 +982,12 @@ impl Desk {
                 },
                 None => {}
             },
-            Todo::Write(text) => {
-                for (chinese, chosen) in self.open.as_mut().map(|open| std::mem::take(&mut open.picks)).unwrap_or_default() {
-                    if let Err(e) = self.habits.notice(&chinese, &chosen) {
-                        log!("没记下这次的换法：{e}");
-                    }
-                }
-                self.put(&text);
-            }
+            Todo::Write(english) => self.put(&english, write_back),
+            Todo::WriteBoth { source, english } => match &self.open {
+                // 终端里贴不了好几行，只写英文。
+                Some(open) if open.capture.target.kind == Kind::Terminal => self.put(&english, write_back),
+                _ => self.put(&with_source(&source, &english), write_lines),
+            },
             Todo::Stuck => {
                 if let Some(open) = &mut self.open {
                     open.told = true;
@@ -1043,7 +1041,12 @@ impl Desk {
     }
 
     /// 把英文写回去，然后只留墨条说一声。
-    fn put(&mut self, english: &str) {
+    fn put(&mut self, english: &str, write: fn(&Capture, &str) -> Report) {
+        for (chinese, chosen) in self.open.as_mut().map(|open| std::mem::take(&mut open.picks)).unwrap_or_default() {
+            if let Err(e) = self.habits.notice(&chinese, &chosen) {
+                log!("没记下这次的换法：{e}");
+            }
+        }
         let mut astray = false;
         if self.following().is_some() {
             self.watcher.finish();
@@ -1088,7 +1091,7 @@ impl Desk {
             open.capture = now;
             open.reply = false;
         }
-        let report = if astray || open.reply { platform::hand_over(english) } else { write_back(&open.capture, english) };
+        let report = if astray || open.reply { platform::hand_over(english) } else { write(&open.capture, english) };
         let pressed = Instant::now();
         let (message, good) = if astray && matches!(report.outcome, Outcome::Copied(_)) {
             (t!("done.changed").into(), false)

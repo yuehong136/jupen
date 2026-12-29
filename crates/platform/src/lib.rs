@@ -252,12 +252,21 @@ pub fn hand_over(english: &str) -> Report {
     report
 }
 
-/// 把英文写回当初的位置。
+/// 把英文写回当初的位置。原文只有一行时，英文也写成一行。
 pub fn write_back(capture: &Capture, english: &str) -> Report {
+    write(capture, english, false)
+}
+
+/// 用户就是要写成好几行，哪怕原文只有一行。
+pub fn write_lines(capture: &Capture, text: &str) -> Report {
+    write(capture, text, true)
+}
+
+fn write(capture: &Capture, english: &str, lines: bool) -> Report {
     let began = Instant::now();
     clipboard::settle_up();
     let mut report = Report::blank();
-    report.outcome = match attempt(capture, english, &mut report) {
+    report.outcome = match attempt(capture, english, lines, &mut report) {
         Ok(outcome) => outcome,
         Err(Why::Irreplaceable) => Outcome::Failed(Blocked::Irreplaceable),
         Err(why) => match report.clipboard {
@@ -285,7 +294,7 @@ fn leave_on_clipboard(english: &str, why: Why, report: &mut Report) -> Outcome {
     }
 }
 
-fn attempt(capture: &Capture, english: &str, report: &mut Report) -> Result<Outcome, Why> {
+fn attempt(capture: &Capture, english: &str, lines: bool, report: &mut Report) -> Result<Outcome, Why> {
     let target = &capture.target;
     let terminal = target.kind == Kind::Terminal;
     let remote = target.kind == Kind::RemoteDesktop;
@@ -299,7 +308,7 @@ fn attempt(capture: &Capture, english: &str, report: &mut Report) -> Result<Outc
         }
         _ => {}
     }
-    let text = shaped(capture, english);
+    let text = shaped(capture, english, lines);
     if text.contains('\n') && (remote || target.is_spreadsheet()) {
         return Err(Why::ManyLines);
     }
@@ -577,8 +586,9 @@ fn landed(job: &Job, whole: Option<&str>) -> Landed {
 }
 
 /// 终端里，或者原文只有一行时，英文也写成一行。没认出来的终端多半也只选得中一行，这样就不会被逐行执行。
-fn shaped(capture: &Capture, english: &str) -> String {
-    let single = capture.selected.as_ref().is_some_and(|(text, _)| !selection::same_form(text).contains('\n'));
+/// `lines`：用户要的就是好几行，那只有终端还压成一行。
+fn shaped(capture: &Capture, english: &str, lines: bool) -> String {
+    let single = !lines && capture.selected.as_ref().is_some_and(|(text, _)| !selection::same_form(text).contains('\n'));
     if single || capture.target.kind == Kind::Terminal { one_line(english) } else { english.to_owned() }
 }
 

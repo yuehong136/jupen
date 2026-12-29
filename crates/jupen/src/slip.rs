@@ -119,7 +119,7 @@ pub fn is_foreign(text: &str) -> bool {
 }
 
 /// 中文原文在前，英文引用在下面：uv、rust-analyzer、DuckDB 都这样要求。
-fn with_source(source: &str, english: &str) -> String {
+pub fn with_source(source: &str, english: &str) -> String {
     let quoted: Vec<String> = english.trim().lines().map(|line| format!("> {line}").trim_end().to_owned()).collect();
     format!("{}\n\n{}", source.trim(), quoted.join("\n"))
 }
@@ -238,6 +238,11 @@ pub enum Todo {
     /// 用户亲口说了是说给谁的，记住这个人。只管这一条，不算这个软件的习惯。
     Meet(Reader),
     Write(String),
+    /// 中文原文也一起写上。
+    WriteBoth {
+        source: String,
+        english: String,
+    },
     /// 英文换了词，重新回读一遍。
     ReadBack(String),
     /// 边打边译时省下没做的：回读，再看看有没有走样。
@@ -876,7 +881,10 @@ impl Slip {
     fn write(&mut self, text: String) -> Todo {
         self.queued = false;
         self.phase = Phase::Writing;
-        Todo::Write(if self.reader.sourced && has_chinese(&self.source) { with_source(&self.source, &text) } else { text })
+        if self.reader.sourced && has_chinese(&self.source) {
+            return Todo::WriteBoth { source: self.source.clone(), english: text };
+        }
+        Todo::Write(text)
     }
 
     pub fn press(&mut self, press: Press) -> Todo {
@@ -1529,8 +1537,8 @@ mod tests {
         s.take(Step::Guesses(Vec::new()));
         let Todo::Address(who, None) = s.press(Press::Reader) else { panic!("英文没变，不用重写") };
         assert_eq!((who.saved().as_str(), &s.phase), ("opensource+source", &Phase::Ready));
-        let source = s.source.clone();
-        assert_eq!(s.press(Press::Enter), Todo::Write(format!("{source}\n\n> Let's hold off.\n>\n> Thanks!")));
+        let Todo::WriteBoth { source, english } = s.press(Press::Enter) else { panic!("没附上原文") };
+        assert_eq!(with_source(&source, &english), format!("{}\n\n> Let's hold off.\n>\n> Thanks!", s.source));
     }
 
     #[test]
