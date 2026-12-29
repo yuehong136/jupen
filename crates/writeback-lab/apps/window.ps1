@@ -1,7 +1,8 @@
 # pwsh -File window.ps1 <jupen.exe 的完整路径> [图标存成 png]
 # pwsh -File window.ps1 <jupen.exe 的完整路径> -Press <按钮名字>   只点这个按钮
+# pwsh -File window.ps1 <jupen.exe 的完整路径> -Shown          只看设置窗口开着没有
 # 看它的设置窗口：任务栏图标是不是自己的，“装在哪个盘”点了有没有弹出选文件夹的窗口。弹出来就取消，什么也不搬。
-param([Parameter(Mandatory)][string]$Program, [string]$Save, [string]$Press)
+param([Parameter(Mandatory)][string]$Program, [string]$Save, [string]$Press, [switch]$Shown)
 $ErrorActionPreference = 'Stop'
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Drawing
 Add-Type -Namespace Z -Name W -MemberDefinition @'
@@ -34,7 +35,10 @@ if ($Press) {
     @{ pressed = [bool]$button } | ConvertTo-Json -Compress
     exit
 }
-$window = Wait-For { Find-Window { param($w) $w.Current.Name -like 'Jupen*' -and $w.Current.ClassName -ne '#32770' -and $w.Current.BoundingRectangle.Width -gt 300 } }
+# 只认设置窗口：没开着时，还有一个系统用的看不见的窗口，也算在它名下。
+$settings = { param($w) $w.Current.Name -like 'Jupen*' -and $w.Current.ClassName -ne '#32770' -and $w.Current.BoundingRectangle.Width -gt 300 }
+if ($Shown) { @{ shown = [bool](Find-Window $settings) } | ConvertTo-Json -Compress; exit }
+$window = Wait-For { Find-Window $settings }
 $icon = [IntPtr]::Zero
 if ($window) {
     $h = [IntPtr]$window.Current.NativeWindowHandle

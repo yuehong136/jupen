@@ -45,7 +45,7 @@ jobs:
         if: always() && contains('all update', inputs.part)
         run: |
           name=apple-codesign-0.29.0-aarch64-apple-darwin
-          curl -fsSLO "https://github.com/indygreg/apple-platform-rs/releases/download/apple-codesign%2F0.29.0/$name.tar.gz"
+          curl -fsSLO --retry 5 --retry-all-errors "https://github.com/indygreg/apple-platform-rs/releases/download/apple-codesign%2F0.29.0/$name.tar.gz"
           echo "d1a532150adaf90048260d76359261aa716abafc45c53c5dc18845029184334a  $name.tar.gz" | shasum -a 256 -c
           tar xf "$name.tar.gz"
           RCODESIGN="$PWD/$name/rcodesign" node scripts/update-mac.mjs look/update

@@ -37,7 +37,7 @@ const start = (path, args = [], more = {}) => {
   spawn(path, args, { stdio: ['ignore', out, out], env: { ...process.env, ...more } })
   closeSync(out)
 }
-const shown = () => execFileSync('pwsh', ['-NoProfile', '-Command', `@(Get-Process jupen -ErrorAction Ignore | Where-Object { $_.Path -eq '${program}' -and $_.MainWindowTitle }).Count; exit 0`], { encoding: 'utf8' }).trim() !== '0'
+const shown = () => JSON.parse(execFileSync('pwsh', ['-NoProfile', '-File', join(import.meta.dirname, 'window.ps1'), program, '-Shown'], { encoding: 'utf8' })).shown
 const closeWindow = () => execFileSync('pwsh', ['-NoProfile', '-Command', `Get-Process jupen -ErrorAction Ignore | Where-Object Path -eq '${program}' | ForEach-Object { [void]$_.CloseMainWindow() }; exit 0`])
 const stop = () => execFileSync('pwsh', ['-NoProfile', '-Command', `Get-Process jupen -ErrorAction Ignore | Where-Object Path -eq '${program}' | Stop-Process -Force; exit 0`])
 
@@ -212,6 +212,9 @@ try {
   say(await switched() && which(program) === next && await until(10, () => registered() === '0.1.1'), `关掉以后自己换上了（${Date.now() - began} 毫秒，要先等电脑两秒没人动），登记的版本号跟着变`)
   await sleep(3000)
   say(running() && !shown(), '换完还开着，没有弹出窗口')
+  const state = JSON.parse(execFileSync(program, ['status', '--json'], { encoding: 'utf8' }))
+  await sleep(1000)
+  say(state.running && state.version === '0.1.1' && state.missing.includes('key') && !shown(), `jupen status 说得出还差什么（${state.missing}），也不弹窗口`)
 
   // 再打开设置，说了改了什么；点“换回上一版”就回去，那一版不再装。
   start(program)
