@@ -108,7 +108,7 @@ fn app() {
     // 旧版要退下了，来把密钥接过去。
     if args == [update::keys::TAKE_OVER] {
         journal::start();
-        std::process::exit(if Keys::received().take_back() { 0 } else { 1 });
+        std::process::exit(if Keys::received().keep() { 0 } else { 1 });
     }
     // 旧版退到一边看着：新版起不来就把自己换回去。
     if let [stand_by, pid, me] = args.as_slice()
@@ -461,6 +461,11 @@ fn app() {
             });
             if let Err(why) = tray {
                 log!("托盘图标放不上：{why}");
+            }
+            #[cfg(target_os = "macos")]
+            if live {
+                let window = window.clone();
+                status::listen(move || window.update(|settings, _| status::answer(settings)));
             }
             if live {
                 let (window, told) = (window.clone(), Mutex::new(None));

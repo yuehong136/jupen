@@ -48,7 +48,7 @@ The installer is not code-signed yet, so Windows will warn you. Check it against
 curl -fsSL https://raw.githubusercontent.com/yuehong136/jupen/main/install.sh | sh
 ```
 
-It installs for your user only, and checks the download against `SHA256SUMS`. See [where each system stands](#where-it-stands) first.
+It installs for your user only, and checks the download against `SHA256SUMS`. On a Mac, you then allow Jupen once in System Settings; a note next to that window shows where to click. See [where each system stands](#where-it-stands) first.
 
 ### Or let your agent do it
 
@@ -116,13 +116,13 @@ The judges were two Claude reviewers, not bilingual people, so read these as a d
 
 ## Where it stands
 
-Version 0.1.1, and early.
+Version 0.1.2, and early.
 
 | | |
 | --- | --- |
 | **Windows** | Used daily. Replacing text is tested in Chrome, Edge, Notepad, Cursor, Windows Terminal, the classic console, and mintty. WeChat, Feishu, and WPS are untested. |
 | **Linux** | Preview. Tested on virtual desktops, not on a real one: X11 with Chrome, GTK and Qt apps, LXTerminal and xterm, and GNOME 50 on Wayland. On Wayland, GNOME asks you twice the first time: once for the shortcut and once for pasting. Live translation works on X11 only. KDE and other Wayland desktops are untested. |
-| **macOS** | Preview. A script opens it on GitHub’s Macs (macOS 15 and 26), types Pinyin into the slip, and rewrites a line in TextEdit. Other apps, input methods from other makers, and macOS 27 are untested by us. Version 0.1.1 fixes what the first people to use it on their own Macs ran into. If you try it, [tell us what happened](https://github.com/yuehong136/jupen/issues/new/choose). It updates by hand: Jupen says when there is a new version. |
+| **macOS** | Preview. A script opens it on GitHub’s Macs (macOS 15 and 26), types Pinyin into the slip, and rewrites a line in TextEdit. People use it on macOS 27.3, but we have no Mac to test that on. Other apps and input methods from other makers are untested by us. If you try it, [tell us what happened](https://github.com/yuehong136/jupen/issues/new/choose). |
 
 When Jupen cannot confirm the text went in, it says so and leaves the English on your clipboard.
 

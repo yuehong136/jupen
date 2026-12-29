@@ -3,7 +3,7 @@
 #
 #   curl -fsSL https://raw.githubusercontent.com/yuehong136/jupen/main/install.sh | sh
 #
-# Run it again to update. To remove Jupen but keep your settings and keys:
+# It updates itself after that. To remove Jupen but keep your settings and keys:
 #
 #   curl -fsSL https://raw.githubusercontent.com/yuehong136/jupen/main/install.sh | sh -s -- --uninstall
 #
@@ -67,9 +67,8 @@ if [ $system = macos ]; then
   mv "$tmp/new/Jupen.app" "$app"
   ln -sf "$app/Contents/MacOS/jupen" "$bin/jupen"
   open "$app"
-  echo "Jupen is in $app and is open now."
-  echo "It will ask you to allow it in System Settings > Privacy & Security > Accessibility."
-  echo "On macOS 27.3 or newer the page is System & App Protection Override, where you click + and add Jupen."
+  echo "Jupen is open. One thing is left, and only you can do it: allow it in System Settings."
+  echo "A note next to that window shows where to click. Jupen updates itself from now on."
 else
   chmod +x "$tmp/$file"
   "$tmp/$file" --version >/dev/null || die "this build does not run here, so nothing was installed. It needs Ubuntu 24.04, Debian 13 or newer"

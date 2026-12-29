@@ -138,9 +138,15 @@ fn show(paper: &OverlayHandle<Guide>, window: [f64; 4]) {
 /// 放在那扇窗的外面，先右边，再左边；两边都不够宽，就靠着屏幕宽的那一边。返回哪块屏幕，和在那块屏幕上的位置。
 fn beside(window: [f64; 4], screens: &[[f64; 4]]) -> Option<(usize, f32, f32)> {
     let [left, top, width, height] = window;
-    let (middle, center) = (left + width / 2.0, top + height / 2.0);
-    let inside = |s: &[f64; 4]| (s[0]..s[0] + s[2]).contains(&middle) && (s[1]..s[1] + s[3]).contains(&center);
-    let at = screens.iter().position(inside)?;
+    // 窗口可能跨着两块屏幕，也可能大半拖到了外面，看它在哪块上露得多。
+    let shared = |s: &[f64; 4]| {
+        let long = |from: f64, size: f64, start: f64, room: f64| ((from + size).min(start + room) - from.max(start)).max(0.0);
+        long(left, width, s[0], s[2]) * long(top, height, s[1], s[3])
+    };
+    let (at, most) = screens.iter().map(shared).enumerate().max_by(|a, b| a.1.total_cmp(&b.1))?;
+    if most <= 0.0 {
+        return None;
+    }
     let [x, y, wide, high] = screens[at];
     let (w, h) = (f64::from(SIZE.0), f64::from(SIZE.1));
     // 影子的边可以叠在窗口上，看着就挨得近一点。

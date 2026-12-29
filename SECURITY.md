@@ -21,4 +21,8 @@ Releases are built by GitHub Actions with a build provenance attestation. You ca
 gh attestation verify Jupen-Setup.exe --repo yuehong136/jupen
 ```
 
-The installer is not code-signed yet.
+The Mac app is the exception. GitHub builds it, and a maintainer then signs it on their own computer with a certificate that never leaves it (`scripts/sign.mjs`), so the attestation does not match the file you download. `SHA256SUMS` and the signed update list do. We made that certificate ourselves. It tells macOS that a new version is still Jupen, so the permission you gave carries over, but it is not an Apple Developer ID, and macOS still warns you if you download the app in a browser.
+
+When a Mac updates itself, the old version hands your keys to the new one through a pipe, and the new one saves them in the Keychain under its own name. Nothing is written to disk on the way.
+
+The Windows installer is not code-signed yet.

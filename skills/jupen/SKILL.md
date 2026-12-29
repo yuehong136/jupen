@@ -76,4 +76,5 @@ jupen read --json "I wonder if we might want to think a bit more about error han
 - `write` and `read` send the text to the AI provider the user chose and spend the user's credit. Send only the message itself, never secrets, keys or whole files.
 - Jupen only returns text. Posting, sending or committing it is a separate step that needs the user's go-ahead.
 - Never ask for the API key or read it from the system. The user enters it in the app.
+- If something doesn't work, run `jupen status --json`. It is offline, and `missing` names what is left to set up: `running` (open the app), `key` (connect a model), `allowed` (the user allows Jupen in System Settings on a Mac).
 - Exit code 3 means there is no usable key yet. Run `jupen` to open the app and let the user paste one. With 1, read `error.code` and tell the user. With 2, fix the command.

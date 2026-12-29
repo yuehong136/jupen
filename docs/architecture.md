@@ -58,7 +58,7 @@ Password fields are never read. Windows running as administrator cannot be read 
 | Paste | Simulated keys | XTest | RemoteDesktop portal. The user allows it once | Simulated keys |
 | Old terminals | Ctrl Shift V or Shift Insert | Shift Insert with the English in PRIMARY as well | Ctrl Shift V | ⌘V |
 | Shortcut | `RegisterHotKey` | X11 grab | GlobalShortcuts portal, GNOME 48 or newer. The user allows it once | Carbon hot key |
-| Tested | On real desktops | On a virtual desktop | On a virtual GNOME 50 desktop | By script on GitHub’s Macs: TextEdit (`look-mac.sh`), Pinyin in the slip (`type-mac.sh`), and dictation (`hear-mac.sh`) |
+| Tested | On real desktops | On a virtual desktop | On a virtual GNOME 50 desktop | By script on GitHub’s Macs: TextEdit (`look-mac.sh`), Pinyin in the slip (`type-mac.sh`), dictation (`hear-mac.sh`), and updating (`update-mac.mjs`) |
 
 On Wayland an app can’t take single keys, so the slip takes the keyboard focus itself, and gives it back before it pastes. It can’t see where the cursor is either, so live translation is off there.
 
@@ -91,7 +91,9 @@ Off by default, and turned on per app from the tray menu. There is no keyboard h
 
 ## Updates
 
-The app reads a signed list (`latest.json`) from the latest GitHub release. `scripts/release.mjs` writes and signs it, and `crates/jupen/src/update.rs` checks it. Windows and Linux builds then replace themselves. On a Mac, Jupen only says there is a new version, because without an Apple developer certificate every replaced copy has to be allowed again by hand. Two builds with the same version number are ordered by build time.
+The app reads a signed list (`latest.json`) from the latest GitHub release. `scripts/release.mjs` writes and signs it, and `crates/jupen/src/update.rs` checks it. Every build then replaces itself: `update/file.rs` swaps the program on Windows and Linux, `update/bundle.rs` the whole `Jupen.app`. Two builds with the same version number are ordered by build time.
+
+On a Mac, two things are tied to the signature, and both would be lost with every update if each build had its own. The permission to read other apps belongs to whatever matches the signature’s requirement, so `scripts/sign.mjs` signs each release with the same certificate. Keychain items belong to one exact build unless Apple issued the certificate, so the old version passes the keys to the new one through a pipe, and the new one saves them again as its own (`update/keys.rs`). `scripts/update-mac.mjs` checks both on a real Mac.
 
 After an update the old program stays for a moment and watches. If the new one does not get as far as being ready within 90 seconds, the old one takes its place again and that build is skipped from then on.
 

@@ -44,8 +44,7 @@ pub fn ask() -> Value {
         let _ = file.parent().map(fs::create_dir_all);
         let _ = fs::remove_file(file);
     }
-    // 已经开着一个的话，这一问也会把 `status` 这个词递给它。
-    if rune::single_instance(brand::ID) {
+    if !knock() {
         return told(None);
     }
     let began = Instant::now();
@@ -57,6 +56,38 @@ pub fn ask() -> Value {
     }
     // 开着，但还没准备好回话。
     told(Some(json!({ "version": brand::VERSION })))
+}
+
+/// 叫开着的那个来答。没有开着的，返回 `false`。
+#[cfg(not(target_os = "macos"))]
+fn knock() -> bool {
+    // 已经开着一个的话，这一问也会把 `status` 这个词递给它。
+    !rune::single_instance(brand::ID)
+}
+
+/// Mac 上启动参数递不到开着的那个，另开一扇只有这个用户敲得到的门。
+#[cfg(target_os = "macos")]
+fn knock() -> bool {
+    door().is_some_and(|door| std::os::unix::net::UnixStream::connect(door).is_ok())
+}
+
+#[cfg(target_os = "macos")]
+fn door() -> Option<PathBuf> {
+    Some(brand::spare_folder()?.join("ask.sock"))
+}
+
+/// 有人敲门就叫 `answer`。没人敲时只是睡着。
+#[cfg(target_os = "macos")]
+pub fn listen(answer: impl Fn() + Send + 'static) {
+    use std::os::unix::net::UnixListener;
+
+    let Some(door) = door() else { return };
+    // 上一个留下的。换新版时旧的那个还没走，它听的是已经拿掉的那一扇，不会抢着答。
+    let _ = fs::remove_file(&door);
+    match UnixListener::bind(&door) {
+        Ok(listener) => drop(thread::spawn(move || listener.incoming().flatten().for_each(|_| answer()))),
+        Err(e) => log!("命令行问不到这边的情形：{e}"),
+    }
 }
 
 /// 补上“还差什么”。

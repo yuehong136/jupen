@@ -76,6 +76,14 @@ Tell the user: “A window has opened. Paste an API key there, or sign in with C
 
 Exit code 3 means there is no key yet. Go back to the window with the user.
 
+Then ask the app itself whether anything is left. This is offline and free:
+
+```powershell
+& $jupen status --json
+```
+
+**Check:** `ready` is `true`. If not, `missing` says what to do next: `running` means open the app, `key` means connect a model, and `allowed` means the user still has to allow Jupen in System Settings on a Mac.
+
 ## 5. Offer the skill
 
 This step is optional. The skill teaches you when to use `jupen write`, `jupen read` and `jupen habits`. Ask whether they want it, then use whichever the user has:
@@ -115,7 +123,7 @@ sh /tmp/jupen-install.sh
 
 - **Linux:** if the script says a library is missing, show the user the `apt` command it printed. They run it themselves.
 - **GNOME on Wayland:** the first time, GNOME asks twice, once to add the shortcut and once to let Jupen paste. Only the user can answer.
-- **macOS:** the user has to turn on Jupen in System Settings → Privacy & Security → Accessibility. On macOS 27.3 or newer the page is System & App Protection Override: they click + and add Jupen, and can choose just the apps they write in, set to At Any Time. Without it Jupen can’t read the selection; the slip still opens, and the translation goes on the clipboard. Only they can do that. The app is not notarized, so after an update they may have to turn it off and on again, or on 27.3 remove it and add it again.
+- **macOS:** the user has to allow Jupen once in System Settings, and only they can do that. Jupen opens the right page and puts a note next to it that says what to click: a switch under Accessibility, or on macOS 27.3 and newer, the + button under System & App Protection Override. There they can choose just the apps they write in, set to At Any Time. Wait until `~/.local/bin/jupen status --json` no longer lists `allowed` under `missing`. Until then the slip still opens, and the translation goes on the clipboard. Later updates keep this permission and the key.
 
 Then go on with step 4. The window is already open, and the command is `~/.local/bin/jupen` instead of `& $jupen`. To remove it, run the same script with `--uninstall`; settings and keys stay.
 

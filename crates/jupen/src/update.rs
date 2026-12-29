@@ -434,7 +434,7 @@ pub fn switch(release: &Release) -> Result<bool, &'static str> {
             let _ = fs::remove_file(folder.join(LANDING));
             let _ = whole::remove(&me);
             let _ = fs::rename(&old, &me);
-            keys.take_back();
+            keys.give(&whole::program(&me));
             Err(t!("update.rolled_back"))
         }
     }
@@ -460,16 +460,16 @@ pub fn stand_by(pid: &str, me: &Path) {
         if crate::install::gone(pid) {
             // 退出的那一下可能正好在删记号，再看一眼。
             thread::sleep(Duration::from_millis(300));
-            return if landing.exists() {
-                keys.take_back();
-                fall_back(&folder, me)
-            };
+            if landing.exists() {
+                fall_back(&folder, me, &keys);
+            }
+            return;
         }
         thread::sleep(Duration::from_millis(100));
     }
 }
 
-fn fall_back(folder: &Path, me: &Path) {
+fn fall_back(folder: &Path, me: &Path, keys: &Keys) {
     let Some(old) = whole::mine() else { return };
     let bad = fs::read_to_string(folder.join(LANDING)).unwrap_or_default();
     log!("新版 {bad} 起不来，换回旧版");
@@ -478,6 +478,9 @@ fn fall_back(folder: &Path, me: &Path) {
     let _ = fs::remove_file(folder.join("ready.json"));
     let broken = whole::fresh(me);
     let back = patiently(|| fs::rename(me, &broken)).and_then(|()| patiently(|| fs::rename(&old, me)));
+    if back.is_ok() {
+        keys.give(&whole::program(me));
+    }
     if let Err(e) = back.and_then(|()| start_after_me(me, &[ROLLED_BACK]).map(drop)) {
         log!("没换回来：{e}");
     }

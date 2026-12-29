@@ -39,10 +39,10 @@ export function theCertificate(path) {
   return path
 }
 
-/** 系统凭这句话认出每一版朱批。 */
+/** 系统凭这句话认出每一版朱批。自己做的证书没有上一级，所以它就是 root。 */
 export function knownAs(certificate, id = 'app.jupen') {
-  const leaf = createHash('sha1').update(new X509Certificate(readFileSync(certificate)).raw).digest('hex')
-  return `identifier "${id}" and certificate leaf = H"${leaf}"`
+  const root = createHash('sha1').update(new X509Certificate(readFileSync(certificate)).raw).digest('hex')
+  return `identifier "${id}" and certificate root = H"${root}"`
 }
 
 export function signMac(zip, certificate) {

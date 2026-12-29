@@ -4,6 +4,28 @@ What changed in each version, in English and then in Chinese. Both go on the rel
 
 先写英文，再在“### 中文”下面写中文，写用户看得懂的话。“- ”开头的几条会显示在装好的朱批的更新提示里，跟着界面的语言。
 
+## 0.1.2
+
+Setting up on a Mac takes fewer clicks, and updating takes none.
+
+If you use Jupen on a Mac, install this version by hand once more, the same way as before. macOS will ask you to allow it again, because Jupen is now signed in a way that lasts. After that, it updates itself and keeps your permission and keys.
+
+- On macOS, Jupen now updates itself, and goes back to the old version if the new one won’t start
+- On macOS, updating no longer loses the permission to read other apps, and no longer asks for your password to get at your keys
+- On macOS, when you allow Jupen in System Settings, a note next to that window shows where to click, and goes away when you’re done
+- New command: `jupen status` tells you, or your agent, what is left to set up
+
+### 中文
+
+Mac 上装的时候少点几下，更新的时候一下也不用点。
+
+在 Mac 上用的话，这一版还要照老办法手动装一次。朱批换了一种能一直用下去的签名，所以系统会请你重新允许一次。从这以后，它自己更新，授权和密钥都会留着。
+
+- Mac 上也会自己更新了，新版起不来会换回旧版
+- Mac 上更新以后，不用重新允许，读密钥也不用再输密码
+- Mac 上去系统设置里允许朱批时，旁边有一张纸条告诉你点哪里，允许了自己收走
+- 新命令 `jupen status`：告诉你或你的 agent，还差哪一步没弄好
+
 ## 0.1.1
 
 Mostly fixes for macOS, from the first people who tried it. We have no Mac with macOS 27.3 to test on, so if you do, [tell us how it goes](https://github.com/yuehong136/jupen/issues/new/choose).

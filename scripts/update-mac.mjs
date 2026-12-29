@@ -62,7 +62,12 @@ const requirement = app => (ask('codesign', ['-d', '-r-', app]).stdout.match(/de
 const open = () => execFileSync('open', [home])
 const quit = async () => { ask('pkill', ['-f', 'Jupen Trial.app/Contents/MacOS/jupen']); await sleep(1500) }
 const status = () => { try { return JSON.parse(ask(program, ['status', '--json']).stdout) } catch { return {} } }
-const settled = (seconds, test) => until(seconds, () => { const now = status(); return test(now) && now })
+let last = ''
+const settled = async (seconds, test) => {
+  const got = await until(seconds, () => { const now = status(); last = JSON.stringify(now); return test(now) && now })
+  if (!got) say(`      等了 ${seconds} 秒，最后一次说的是 ${last}`)
+  return got
+}
 const database = '/Library/Application Support/com.apple.TCC/TCC.db'
 const sql = words => ask('sudo', ['sqlite3', database, words])
 /** 和用户在系统设置里打开开关一样：记下的是“符合这句话的软件”。 */
@@ -82,13 +87,17 @@ check(ask('codesign', ['--verify', '--deep', '--strict', home]).status === 0, '�
 const one = requirement(home)
 check(one === knownAs(certificate, ID), `系统凭这句话认它：${one}`)
 
-// 二、以前那种临时签名：授权过，换成固定签名以后，旧的授权先替用户清掉。
+// 二、以前那种临时签名：授权过，换成固定签名以后，旧的授权先替用户清掉。没有密钥时先请人接密钥，不问授权，所以都先放一把。
+const forget = () => ask('security', ['delete-generic-password', '-s', `${ID}.openai`])
 install(at('adhoc.zip'))
+keep(program, 'sk-trial-not-a-real-key')
 allow(home)
 open()
 check((await settled(60, now => now.running && 'allowed' in now))?.allowed === true, '临时签名的那一版，允许过')
 await quit()
 install(zips['0.1.0'].zip)
+forget()
+check(keep(program, 'sk-trial-not-a-real-key') === 0, '存得进密钥')
 open()
 const stale = await settled(60, now => now.running && 'allowed' in now)
 check(stale?.allowed === false, '签名变了，系统不再认')
@@ -107,7 +116,6 @@ ask('pkill', ['-x', 'System Settings'])
 await quit()
 
 // 三、自动更新：授权和密钥都跟过去。
-check(keep(program, 'sk-trial-not-a-real-key') === 0, '旧版存下一把密钥')
 offer(zips['0.1.1'])
 open()
 const before = await settled(60, now => now.key && now.allowed)
@@ -149,7 +157,7 @@ await quit()
 ask('launchctl', ['unsetenv', 'JUPEN_CRASH'])
 
 if (bad) for (const log of ['jupen.log']) if (existsSync(join(cache, log))) copyFileSync(join(cache, log), join(out, `更新-${log}`))
-ask('security', ['delete-generic-password', '-s', `${ID}.openai`])
+forget()
 rmSync(home, { recursive: true, force: true })
 rmSync(work, { recursive: true, force: true })
 server.close()

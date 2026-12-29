@@ -7,7 +7,7 @@ use std::io::{self, Read, Write};
 use std::path::Path;
 use std::process::{ChildStdin, Stdio};
 
-use rune::credentials::{CredentialError, Credentials};
+use rune::credentials::Credentials;
 use serde_json::{Value, json};
 
 use super::{hex, quietly, unhex};
@@ -26,21 +26,26 @@ struct Kept {
 pub struct Keys(Vec<Kept>);
 
 impl Keys {
-    /// 读出来，交给新版。新版没接稳就自己存回去。
+    /// 读出来，交给新版。
     pub fn hand_over(to: &Path) -> Self {
         let keys = Self(ours());
-        if keys.0.is_empty() {
-            return keys;
+        keys.give(to);
+        keys
+    }
+
+    /// 请另一版接过去。它没接稳就自己存回来。
+    pub fn give(&self, to: &Path) {
+        if self.0.is_empty() {
+            return;
         }
         let taken = quietly(to).arg(TAKE_OVER).stdin(Stdio::piped()).spawn().and_then(|mut new| {
-            keys.send(new.stdin.take())?;
+            self.send(new.stdin.take())?;
             new.wait()
         });
         if !taken.is_ok_and(|status| status.success()) {
-            log!("新版没接住密钥，先放回去");
-            keys.take_back();
+            log!("那一版没接住密钥，先放回来");
+            self.keep();
         }
-        keys
     }
 
     pub fn send(&self, to: Option<ChildStdin>) -> io::Result<()> {
@@ -66,17 +71,39 @@ impl Keys {
     }
 
     /// 以自己的名义重新存一遍，之后钥匙串就认得我。只改内容不行，它记的还是原来那个程序，要删了再存。
-    pub fn take_back(&self) -> bool {
+    pub fn keep(&self) -> bool {
+        #[cfg(target_os = "macos")]
+        let _quiet = security_framework::os::macos::keychain::SecKeychain::disable_user_interaction();
         let vault = Credentials::system();
-        let again = |kept: &Kept| -> Result<(), CredentialError> {
-            vault.delete(&kept.name)?;
-            vault.write(&kept.name, &kept.account, &kept.secret)
+        let again = |kept: &Kept| {
+            clear(&kept.name);
+            vault.write(&kept.name, &kept.account, &kept.secret).map_err(|e| e.to_string())?;
+            // 存上了不算，不用问用户就读得回来才算。
+            let back = vault.read(&kept.name).map_err(|e| e.to_string())?;
+            back.filter(|back| back.secret() == kept.secret).map(drop).ok_or_else(|| "读回来的不一样".to_owned())
         };
         // 一把没存好，别的也要接着存。
         let lost = self.0.iter().filter_map(|kept| again(kept).err()).inspect(|e| log!("有一把密钥没存好：{e}")).count();
         lost == 0
     }
 }
+
+/// 删掉原来那个程序存的。`SecItemDelete` 只许原主删，这一个不问是谁。
+#[cfg(target_os = "macos")]
+fn clear(name: &str) {
+    use security_framework::item::{ItemClass, ItemSearchOptions, Limit, Reference, SearchResult};
+
+    let mut search = ItemSearchOptions::new();
+    let found = search.class(ItemClass::generic_password()).service(name).load_refs(true).limit(Limit::All).search();
+    for one in found.unwrap_or_default() {
+        if let SearchResult::Ref(Reference::KeychainItem(item)) = one {
+            item.delete();
+        }
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn clear(_: &str) {}
 
 /// 我们存的每一把。读不到的就跳过，绝不在这时弹窗问用户要密码。
 #[cfg(target_os = "macos")]

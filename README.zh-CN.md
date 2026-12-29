@@ -48,7 +48,7 @@
 curl -fsSL https://raw.githubusercontent.com/yuehong136/jupen/main/install.sh | sh
 ```
 
-只装给当前用户，下载后会和 `SHA256SUMS` 核对。装之前先看[各系统做到哪了](#现在做到哪了)。
+只装给当前用户，下载后会和 `SHA256SUMS` 核对。Mac 上装好后，要在系统设置里允许朱批一次，旁边会有一张纸条告诉你点哪里。装之前先看[各系统做到哪了](#现在做到哪了)。
 
 ### 或者让 agent 帮你装
 
@@ -116,13 +116,13 @@ npx skills add yuehong136/jupen
 
 ## 现在做到哪了
 
-0.1.1，刚起步。
+0.1.2，刚起步。
 
 | | |
 | --- | --- |
 | **Windows** | 每天在用。写回测过 Chrome、Edge、记事本、Cursor、Windows Terminal、传统控制台和 mintty，微信、飞书和 WPS 还没测。 |
 | **Linux** | 预览版。只在虚拟桌面里测过，还没上过真机：X11 上测了 Chrome、GTK 和 Qt 程序、LXTerminal 和 xterm，Wayland 上测了 GNOME 50。在 Wayland 上第一次用，GNOME 会问你两次：一次是快捷键，一次是粘贴。边打边译只在 X11 上能用。KDE 和别的 Wayland 桌面没测过。 |
-| **macOS** | 预览版。用脚本在 GitHub 的 Mac（macOS 15 和 26）上跑过，能打开，能用系统拼音往纸条里打字，也能改写“文本编辑”里的一句话。别的软件、第三方输入法和 macOS 27，我们自己还没测过。第一批在自己的 Mac 上用的人遇到的问题，0.1.1 修好了。你要是试了，[告诉我们结果](https://github.com/yuehong136/jupen/issues/new/choose)。有新版会提醒，要自己下载。 |
+| **macOS** | 预览版。用脚本在 GitHub 的 Mac（macOS 15 和 26）上跑过，能打开，能用系统拼音往纸条里打字，也能改写“文本编辑”里的一句话。有人在 macOS 27.3 上用着，但我们自己没有这样的 Mac 可测。别的软件和第三方输入法，我们也还没测过。你要是试了，[告诉我们结果](https://github.com/yuehong136/jupen/issues/new/choose)。 |
 
 确认不了写没写进去时，它会直说，并把英文留在剪贴板上。
 
