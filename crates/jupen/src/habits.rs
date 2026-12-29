@@ -6,7 +6,8 @@
 //! - `readers.txt`：在哪个软件里说给谁听。
 //! - `people.txt`：用户亲口说过的人，和写给他们要知道的。
 //! - `live.txt`：在哪些软件里边打边译。
-//! - `noticed.txt`：换过一次、还没记住的词。同样的换法来第二次，才问要不要记住，而且只问一次。
+//! - `noticed.txt`：换过一次、还没记住的词。在纸条上换的，同样的换法来第二次才问；写出去以后又改的，
+//!   下次用到这个词就问。都只问一次。
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -27,9 +28,13 @@ const SAMPLES: &str = "samples.txt";
 /// 一条要求走到哪一步了：提过一次、问过要不要记住、记住了。
 const ONCE: &str = "提过";
 const ASKED: &str = "问过";
+/// 又提了一次，可当时纸条已经收起来了：下次写给这个人时问。
+const DUE: &str = "该问";
 const KEPT: &str = "记住";
 /// 问过的换法，后面打个勾。
 const TICK: &str = " ✓";
+/// 写出去以后用户自己改的，下次用到就问。
+const PENCIL: &str = " ✎";
 /// 一句话最多带这么多条译法。从表格粘进来几千条也不怕。
 const MOST_TERMS: usize = 40;
 /// 一次最多照着这么多条要求写，多了会互相打架。
@@ -109,32 +114,63 @@ impl Habits {
         self.save(TERMS, t!("habits.file.terms"), chinese, Some(english))
     }
 
+    /// 不要这条了。用户改英文时又换上它，也别再来问。
     pub fn forget(&mut self, chinese: &str) -> io::Result<()> {
+        if let Some((_, english)) = self.terms.iter().find(|(c, _)| same(c, chinese)).cloned() {
+            self.set_noticed(chinese, &format!("{english}{TICK}"))?;
+        }
         put(&mut self.terms, chinese, None);
         self.save(TERMS, "", chinese, None)
     }
 
     /// 上次也是这么换的，还没问过：该问问要不要记住了。
     pub fn seen(&self, chinese: &str, english: &str) -> bool {
-        self.noticed.iter().any(|(c, e)| same(c, chinese) && same(e, english))
+        self.noticed.iter().any(|(c, e)| same(c, chinese) && same(e.trim_end_matches(PENCIL), english))
             && !self.terms.iter().any(|(c, e)| same(c, chinese) && same(e, english))
+    }
+
+    /// 写出去以后，用户自己把 `chinese` 的英文改成了 `english`。已经记着的、问过的，不再记。
+    pub fn corrected(&mut self, chinese: &str, english: &str) -> io::Result<()> {
+        let known = self.terms.iter().any(|(c, e)| same(c, chinese) && same(e, english));
+        let asked = self.noticed.iter().any(|(c, e)| same(c, chinese) && same(e, &format!("{english}{TICK}")));
+        if known || asked || !tidy(chinese, english) {
+            return Ok(());
+        }
+        self.set_noticed(chinese, &format!("{english}{PENCIL}"))
+    }
+
+    /// 这句话里有没有用户上次亲手改过的词：（中文，改成的英文）。
+    pub fn correction_in(&self, source: &str) -> Option<Pair> {
+        let source = source.to_lowercase();
+        let used = |(chinese, english): &Pair| {
+            let english = english.strip_suffix(PENCIL)?;
+            source.contains(&chinese.to_lowercase()).then(|| (chinese.clone(), english.to_owned()))
+        };
+        self.noticed.iter().rev().find_map(used)
+    }
+
+    /// 问过了，不管用户点没点头，都不再问。
+    pub fn asked_term(&mut self, (chinese, english): &Pair) -> io::Result<()> {
+        self.set_noticed(chinese, &format!("{english}{TICK}"))
+    }
+
+    fn set_noticed(&mut self, chinese: &str, english: &str) -> io::Result<()> {
+        put(&mut self.noticed, chinese, Some(english));
+        self.save(NOTICED, t!("habits.file.noticed"), chinese, Some(english))
     }
 
     /// 用户照这个换法写出去了。
     pub fn notice(&mut self, chinese: &str, english: &str) -> io::Result<()> {
-        let words = english.to_lowercase();
-        let tidy = (2..=8).contains(&chinese.chars().count()) && chinese.chars().all(char::is_alphanumeric);
-        if !tidy || english.chars().count() > 24 || words.split_whitespace().all(|word| WHO.contains(&word)) {
+        if !tidy(chinese, english) {
             return Ok(());
         }
         let asked = format!("{english}{TICK}");
         let new = match self.noticed.iter().find(|(c, _)| same(c, chinese)) {
             Some((_, old)) if same(old, &asked) => return Ok(()),
-            Some((_, old)) if same(old, english) => asked,
+            Some((_, old)) if same(old.trim_end_matches(PENCIL), english) => asked,
             _ => english.to_owned(),
         };
-        put(&mut self.noticed, chinese, Some(&new));
-        self.save(NOTICED, t!("habits.file.noticed"), chinese, Some(&new))
+        self.set_noticed(chinese, &new)
     }
 
     /// 写给这类读者时，话要写成什么样。新记的在前。
@@ -212,6 +248,16 @@ impl Habits {
             Some(_) => Ok(Heard::Nothing),
             None => self.set_manner(&key, ONCE).map(|()| Heard::Nothing),
         }
+    }
+
+    /// 又提了一次，可纸条已经收起来了，留着下次问。
+    pub fn ask_later(&mut self, key: &str) -> io::Result<()> {
+        self.set_manner(key, DUE)
+    }
+
+    /// 写给 `reader` 时，该问的那一条。
+    pub fn due(&self, reader: &str) -> Option<String> {
+        self.manners.iter().find(|(key, step)| step == DUE && wish_for(key, reader).is_some()).map(|(key, _)| key.clone())
     }
 
     pub fn asked_about(&mut self, key: &str) -> io::Result<()> {
@@ -407,6 +453,12 @@ pub fn kept(key: &str) -> String {
         Some(reader) => t!("habits.kept_for", who = reader.label(), wish = wish),
         None => t!("habits.kept", wish = wish),
     }
+}
+
+/// 像一个词的才值得记：不是半句话，也不是在挑“谁”。
+fn tidy(chinese: &str, english: &str) -> bool {
+    let word = (2..=8).contains(&chinese.chars().count()) && chinese.chars().all(char::is_alphanumeric);
+    word && english.chars().count() <= 24 && !english.to_lowercase().split_whitespace().all(|word| WHO.contains(&word))
 }
 
 fn put(pairs: &mut Vec<Pair>, left: &str, right: Option<&str>) {
@@ -611,6 +663,51 @@ mod tests {
             habits.notice(chinese, english).unwrap();
             assert!(!habits.seen(chinese, english), "{chinese} → {english} 是在说谁，不是说法");
         }
+    }
+
+    #[test]
+    fn a_word_i_fixed_afterwards_is_asked_about_once_the_next_time_it_comes_up() {
+        let folder = Folder::new("fixed");
+        let mut habits = folder.habits();
+        habits.corrected("客户", "client").unwrap();
+        assert!(habits.terms().is_empty(), "没点头，不算记住");
+        assert_eq!(habits.correction_in("评审改到明天"), None);
+        let term = folder.habits().correction_in("跟客户说一声").unwrap();
+        assert_eq!(term, ("客户".into(), "client".into()));
+        habits.asked_term(&term).unwrap();
+        assert_eq!(habits.correction_in("跟客户说一声"), None, "问过了");
+        habits.corrected("客户", "client").unwrap();
+        assert_eq!(folder.habits().correction_in("跟客户说一声"), None, "没点头的，再改一次也不来烦");
+        habits.corrected("我跟老板说过这件事了", "I told my boss").unwrap();
+        assert_eq!(habits.correction_in("我跟老板说过这件事了"), None, "半句话不是词");
+    }
+
+    #[test]
+    fn a_word_i_dropped_does_not_come_back_from_my_edits() {
+        let folder = Folder::new("dropped");
+        let mut habits = folder.habits();
+        habits.learn("工单", "ticket").unwrap();
+        habits.corrected("工单", "ticket").unwrap();
+        assert_eq!(habits.correction_in("工单转给你了"), None, "已经记着了");
+        habits.forget("工单").unwrap();
+        habits.corrected("工单", "ticket").unwrap();
+        assert_eq!(folder.habits().correction_in("工单转给你了"), None);
+    }
+
+    #[test]
+    fn a_wish_seen_twice_in_my_edits_waits_for_the_next_message_to_that_reader() {
+        let folder = Folder::new("later");
+        let mut habits = folder.habits();
+        let wish = |same_as| Wish { text: "不用感叹号".into(), reader: "coworker".into(), lasting: false, same_as, overturns: 0 };
+        assert!(matches!(habits.wish(&wish(0), &[]), Ok(Heard::Nothing)));
+        let earlier = habits.wishes("coworker");
+        let Ok(Heard::Again(key)) = habits.wish(&wish(1), &earlier) else { panic!("第二次该问了") };
+        habits.ask_later(&key).unwrap();
+        assert_eq!(folder.habits().due("client"), None);
+        assert_eq!(folder.habits().due("coworker"), Some(key.clone()));
+        assert!(!matches!(habits.wish(&wish(1), &earlier), Ok(Heard::Again(_))), "等着问的，不重复排");
+        habits.asked_about(&key).unwrap();
+        assert_eq!(habits.due("coworker"), None);
     }
 
     #[test]

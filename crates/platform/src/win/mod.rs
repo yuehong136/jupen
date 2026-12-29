@@ -1,5 +1,6 @@
 //! Windows：界面自动化接口、系统剪贴板、模拟按键。
 
+pub mod around;
 pub mod clipboard;
 pub mod keys;
 pub mod mic;

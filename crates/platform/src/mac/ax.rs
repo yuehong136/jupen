@@ -7,7 +7,9 @@ use std::ptr::{self, NonNull};
 use std::sync::{Mutex, Once};
 
 use objc2_application_services::{AXError, AXUIElement, AXValue, AXValueType};
-use objc2_core_foundation::{CFBoolean, CFEqual, CFNumber, CFRange, CFRetained, CFString, CFType, CGPoint, CGRect, CGSize, ConcreteType};
+use objc2_core_foundation::{
+    CFArray, CFBoolean, CFEqual, CFNumber, CFRange, CFRetained, CFString, CFType, CGPoint, CGRect, CGSize, ConcreteType,
+};
 
 use crate::common::Area;
 
@@ -88,6 +90,14 @@ impl Element {
         as_type::<AXUIElement>(self.get(name).ok()?).map(Self)
     }
 
+    /// 一串控件，比如装在它里面的那些。
+    pub fn elements(&self, name: &str) -> Vec<Self> {
+        let Some(list) = self.get(name).ok().and_then(as_type::<CFArray>) else { return Vec::new() };
+        // SAFETY: 数组里都是系统对象，取出来再认是不是控件。
+        let list = unsafe { list.cast_unchecked::<CFType>() };
+        list.iter().filter_map(as_type::<AXUIElement>).map(Self).collect()
+    }
+
     pub fn range(&self, name: &str) -> Option<CFRange> {
         unpack(self.get(name).ok()?, AXValueType::CFRange)
     }
@@ -124,6 +134,10 @@ fn wake(pid: u32, app: &Element) {
         asked.push(pid);
         app.set("AXManualAccessibility", CFBoolean::new(true).as_ref());
     }
+}
+
+pub fn text(value: CFRetained<CFType>) -> Option<String> {
+    as_type::<CFString>(value).map(|text| text.to_string())
 }
 
 pub fn area(value: CFRetained<CFType>) -> Option<Area> {

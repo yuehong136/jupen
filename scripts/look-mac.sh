@@ -96,3 +96,45 @@ for bar in 1 2; do osascript -e "tell application \"System Events\" to click men
 shot 3 6-菜单栏
 press 'key code 53'
 kill $demo
+
+# 打开“看周围的对话”和“学你的改法”，再走一遍：读到了什么，看出改了什么，下次问不问。
+"$app" --demo --tray --looks --learns >"$out/看和学.log" 2>&1 &
+demo=$!
+sleep 5
+heard() { say "$1：$(grep "^$2" "$out/看和学.log" | tail -1)"; }
+open -a Safari crates/writeback-lab/apps/chat.html
+sleep 15
+press 'key code 14 using option down'
+shot 5 7-网页里看过对话
+heard '网页聊天，应有 Tom 和合同，没有 hunter2、张总、token' 看到：
+press 'key code 53'
+osascript -e 'quit app "Safari"' >/dev/null 2>&1
+open -a TextEdit
+sleep 2
+press 'keystroke "a" using command down'
+press 'key code 14 using option down'
+sleep 5
+press 'key code 36'
+sleep 2
+written 开着两项写回
+# 光标在句号后面：退到 first 前面，选中 manager，换成 boss。
+press 'key code 123 using option down'
+press 'key code 123 using {option down, shift down}'
+press 'keystroke "boss "'
+sleep 2
+written 改过一个词
+# 像发出去那样清空。
+press 'keystroke "a" using command down'
+press 'key code 51'
+sleep 2
+heard '改了一个词，应以 my boss first. 结尾' 改成了：
+LC_CTYPE=UTF-8 pbcopy <"$text"
+press 'keystroke "v" using command down'
+press 'keystroke "a" using command down'
+press 'key code 14 using option down'
+shot 5 8-下次用到就问
+press 'key code 29'
+sleep 1
+heard '按 0 记住，应是 老板 → boss' 记住：
+press 'key code 53'
+kill $demo

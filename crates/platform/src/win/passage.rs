@@ -25,10 +25,11 @@ use windows::core::PWSTR;
 
 use crate::common::is_blank;
 use crate::place::{self, Area};
-use crate::selection::{on_uia_thread, same_form};
+use crate::selection::on_uia_thread;
 use crate::target::class_of;
 
 pub use crate::common::{Look, Passage};
+pub use crate::words::same_form;
 
 /// 比这长的段落不译：停一下就要重写一遍，又慢又费钱。
 pub const MAX_CHARS: usize = 600;
@@ -40,6 +41,15 @@ const MAX_ALL: usize = 5000;
 /// 现在看一眼。对方没回应也算不关我们的事，等下次。
 pub fn look() -> Look {
     on_uia_thread(|automation| Some(read(automation))).unwrap_or(Look::Nothing)
+}
+
+/// 正在写字的输入框里的全文。密码框、只能看的和太长的都不看。
+pub fn written() -> Option<String> {
+    on_uia_thread(|automation| {
+        let (_, pattern) = editable(automation)?;
+        let all = unsafe { pattern.DocumentRange().ok()?.GetText(MAX_ALL as i32 + 1) }.ok()?;
+        (all.len() <= MAX_ALL).then(|| String::from_utf16_lossy(&all))
+    })
 }
 
 /// 选中这一段，好让写回把它换掉。写的字已经不是 `text` 了，或者软件不让选，就什么也不动。

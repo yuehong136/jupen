@@ -14,6 +14,7 @@ mod cli;
 mod combo;
 mod desk;
 mod ear;
+mod edits;
 #[cfg(windows)]
 mod former;
 mod frame;
@@ -39,6 +40,7 @@ mod samples;
 mod service;
 mod settings;
 mod setup;
+mod sight;
 mod signin;
 mod slip;
 mod status;
@@ -203,7 +205,12 @@ fn app() {
     if live && install::home().is_some() {
         former::take_over(brand::ID);
     }
-    let (setup, mut wrong) = if live { Setup::load() } else { (Setup::default(), None) };
+    let (mut setup, mut wrong) = if live { Setup::load() } else { (Setup::default(), None) };
+    // 自动测试看对话、学改动：`--demo --looks`、`--demo --learns`。
+    if test_pen.is_some() {
+        let asked = |name: &str| args.iter().any(|arg| arg == name);
+        (setup.looks, setup.learns) = (asked("--looks"), asked("--learns"));
+    }
     setup::set_now(setup);
     if live {
         wording::set_now(Wording::load());
@@ -461,6 +468,7 @@ fn app() {
             written: Default::default(),
             recent: Default::default(),
             source: Default::default(),
+            watching: Default::default(),
             used: None,
             news,
         };
@@ -723,6 +731,10 @@ const WINDOW_SCENES: &[(&str, fn(&mut settings::Settings))] = &[
     ("trouble", |s| s.link = settings::Link::Trouble(pen::Trouble::NoMoney)),
     ("forget", |s| s.link = settings::Link::Forgetting),
     ("crowded", |s| s.scene_crowded()),
+    ("sees", |s| {
+        s.link = settings::Link::Good;
+        s.scene_seeing();
+    }),
     ("live", |s| {
         s.link = settings::Link::Good;
         let pair = |a: &str, b: &str| (a.to_owned(), b.to_owned());
@@ -800,6 +812,15 @@ const SLIP_SCENES: &[(&str, fn(&mut slip::Slip))] = &[
         s.take(slip::Step::Final(english.into()));
         s.take(slip::Step::Back { english: english.into(), chinese: "先别做灰度发布，等埋点到位再说。".into() });
         s.take(slip::Step::Guesses(Vec::new()));
+    }),
+    ("looked", |s| {
+        s.begin("昨天就寄出去了".into());
+        s.take(slip::Step::Looked);
+        s.take(slip::Step::Draft("They were already".into()));
+    }),
+    ("fixed", |s| {
+        scene(s, 4);
+        s.offer(t!("habits.fixed", chinese = "老板", chosen = "boss"));
     }),
     ("drifted", |s| {
         s.frame.height = 420.0;

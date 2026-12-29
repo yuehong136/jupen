@@ -107,8 +107,12 @@ pub fn main() -> ExitCode {
             println!("{v}");
             true
         }),
+        "around" => around(&options).map(|v| {
+            println!("{v}");
+            true
+        }),
         "live" => live(options.get("english").unwrap_or("This is a write-back test.")),
-        _ => Err("用法：writeback-lab own | own-places | prototype | run | place | passage | press | read | kind | live".into()),
+        _ => Err("用法：writeback-lab own | own-places | prototype | run | place | passage | around | press | read | kind | live".into()),
     };
     match result {
         Ok(true) => ExitCode::SUCCESS,
@@ -169,6 +173,18 @@ fn press(options: &Options) -> Result<bool, String> {
 }
 
 /// 光标所在的这一段写着什么。`--select 原文`：核对过还是这些字，就选中它；再加 `--english` 就换掉。
+/// 看一眼输入框周围有什么字，用了多久。
+fn around(options: &Options) -> Result<Value, String> {
+    stage::bring_to_front(options.window()?)?;
+    let began = Instant::now();
+    let looking = platform::around::look();
+    looking.hold();
+    let held = began.elapsed().as_millis() as u64;
+    let seen = looking.wait(Duration::from_secs(3)).unwrap_or_default();
+    let took = began.elapsed().as_millis() as u64;
+    Ok(json!({ "held_ms": held, "took_ms": took, "above": seen.above, "before": seen.before, "after": seen.after }))
+}
+
 fn passage(options: &Options) -> Result<Value, String> {
     use platform::passage::{self, Look};
     stage::bring_to_front(options.window()?)?;

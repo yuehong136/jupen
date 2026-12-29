@@ -32,6 +32,7 @@ pub const EMBEDDED: char = '\u{fffc}';
 const ACTIVE: u32 = 1;
 const EDITABLE: u32 = 7;
 const FOCUSED: u32 = 12;
+const SHOWING: u32 = 25;
 const READ_ONLY: u32 = 43;
 
 /// 图片、标签、按钮、文字、链接、代码和加重、上下标、脚注、删改、荧光笔。
@@ -233,12 +234,39 @@ impl Element {
         new
     }
 
+    /// 装着它的那个控件，和装在它里面的那些。
+    pub fn outer(&self) -> Option<Self> {
+        let outer: Value = bus()?.get_property(&self.program, &self.path, NODE, "Parent", PATIENCE).ok()?;
+        let Value::Struct(outer) = outer else { return None };
+        let [Value::Str(program), Value::ObjectPath(path)] = outer.as_slice() else { return None };
+        Some(Self { program: program.clone(), path: path.as_str().to_owned() }).filter(|outer| !outer.path.ends_with("/null"))
+    }
+
+    pub fn inner(&self) -> Vec<Self> {
+        self.children()
+    }
+
+    /// 在窗口里占的那一块。
+    pub fn frame(&self) -> Option<Area> {
+        let ((x, y, wide, tall),): ((i32, i32, i32, i32),) = self.ask("org.a11y.atspi.Component", "GetExtents", &(1u32,))?;
+        (tall > 0 && wide > 0).then_some(Area { left: x, top: y, right: x.checked_add(wide)?, bottom: y.checked_add(tall)? })
+    }
+
+    pub fn name(&self) -> Option<String> {
+        let name: String = bus()?.get_property(&self.program, &self.path, NODE, "Name", PATIENCE).ok()?;
+        (!name.is_empty()).then_some(name)
+    }
+
+    pub fn is_showing(&self) -> bool {
+        self.has(SHOWING)
+    }
+
     fn has(&self, state: u32) -> bool {
         let words: Option<Vec<u32>> = self.ask(NODE, "GetState", &());
         words.and_then(|words| words.get(state as usize / 32).copied()).is_some_and(|word| word & (1 << (state % 32)) != 0)
     }
 
-    fn role(&self) -> Option<u32> {
+    pub fn role(&self) -> Option<u32> {
         self.ask(NODE, "GetRole", &())
     }
 

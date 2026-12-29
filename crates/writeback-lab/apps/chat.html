@@ -1,0 +1,38 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>朱批写回测试</title>
+<!-- 像网页聊天：对话在上，输入框在下，旁边是联系人。用来核对“看周围的对话”读得到什么、不读什么。 -->
+<style>
+  body { margin: 0; font: 15px system-ui; display: grid; grid-template-columns: 200px 1fr; height: 100vh }
+  aside { background: #eee }
+  main { display: flex; flex-direction: column; min-height: 0 }
+  #log { flex: 1; overflow: auto; padding: 0 12px }
+  #box, textarea { border: 1px solid #888; margin: 8px; padding: 8px; min-height: 40px; font: inherit }
+  .off { position: absolute; left: -9999px }
+</style>
+<aside><p>张总 [草稿] 报价单</p><p>李姐 工资条</p></aside>
+<main>
+  <div id="log">
+    <p><b>Tom</b> <time>10:32</time><br>Did the <a href="https://a.example/?token=secret">three signed contracts</a> go out?</p>
+    <p><b>Tom</b> <time>10:33</time><br>The client is asking.</p>
+  </div>
+  <input type="password" value="hunter2"><span class="off">藏起来的一行</span>
+  <div id="box" contenteditable>昨天就寄出去了</div>
+  <textarea>昨天就寄出去了</textarea>
+</main>
+<script>
+  log.insertAdjacentHTML('afterbegin', Array.from({ length: 40 }, (_, i) => `<p><b>Tom</b> <time>9:${10 + i}</time><br>很早以前的第 ${i} 句，早就滚上去了</p>`).join(''))
+  log.scrollTop = 1e6
+  const pick = (el, from, to) => {
+    el.focus()
+    if (el.setSelectionRange) return el.setSelectionRange(from, to)
+    const range = document.createRange(), node = el.firstChild ?? el
+    range.setStart(node, from), range.setEnd(node, to)
+    getSelection().removeAllRanges(), getSelection().addRange(range)
+  }
+  const mail = () => {
+    box.innerHTML = '<div>昨天就寄出去了</div><br><div>On Tue, Daniel wrote:</div><blockquote>Could you hold the 12% discount?</blockquote>'
+    pick(box.firstChild, 0, 7)
+  }
+  pick(box, 0, 7)
+</script>

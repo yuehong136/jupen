@@ -11,11 +11,12 @@ use x11rb::protocol::xproto::{ConnectionExt as _, MapState};
 use crate::common::paragraph;
 use crate::system::atspi::{self, EMBEDDED, Element};
 use crate::system::place;
-use crate::system::selection::{focused, same_form};
+use crate::system::selection::focused;
 use crate::system::target::window;
 use crate::system::x::{self, X, on_wayland};
 
 pub use crate::common::{Look, Passage};
+pub use crate::words::same_form;
 
 /// 比这长的段落不译：停一下就要重写一遍，又慢又费钱。
 pub const MAX_CHARS: usize = 600;
@@ -83,6 +84,13 @@ impl Here {
         let from = start + before as i32;
         Some(Self { to: from + text.chars().count() as i32, from, text, whole })
     }
+}
+
+/// 正在写字的输入框里的全文。密码框、只能看的和太长的都不看。
+pub fn written() -> Option<String> {
+    let field = focused().ok()?;
+    let long = field.length().is_some_and(|count| count > MAX_ALL);
+    (!long && !field.is_password() && field.can_type() == Some(true)).then(|| field.whole_text()).flatten()
 }
 
 /// 选中这一段，好让写回把它换掉。写的字已经不是 `text` 了，或者软件不让选，就什么也不动。

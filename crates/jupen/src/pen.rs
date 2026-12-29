@@ -22,7 +22,7 @@ use crate::setup::{AUDIENCES, Setup};
 use crate::signin::Plan;
 use crate::slip::{Guess, Question, Step, Task};
 use crate::wording::{self, Part};
-use crate::{recent, samples};
+use crate::{recent, samples, sight};
 
 const ANNOTATE: &str = concat!(
     include_str!("../../../prompts/annotate.md"),
@@ -52,6 +52,9 @@ const LEARN: &str = include_str!("../../../prompts/learn.md");
 const SAMPLES: &str = include_str!("../../../prompts/samples.md");
 const EARLIER: &str = include_str!("../../../prompts/earlier.md");
 const SETTLED: &str = include_str!("../../../prompts/settled.md");
+const AROUND: &str = include_str!("../../../prompts/around.md");
+const SEEN: &str = include_str!("../../../prompts/seen.md");
+const EDITED: &str = include_str!("../../../prompts/edited.md");
 const NOTES: &str = include_str!("../../../prompts/notes.md");
 const WHO: &str = include_str!("../../../prompts/who.md");
 const KNOWN: &str = include_str!("../../../prompts/known.md");
@@ -352,6 +355,16 @@ impl Pen {
         }
     }
 
+    /// 用户把写好的 `english` 改成了 `edited`，看看有没有以后也用得上的。
+    pub fn compare(&self, task: &Task, english: &str, edited: &str, earlier: &[Pair]) -> Lesson {
+        match self.line() {
+            Some(line) => compare(&line, task, english, edited, earlier).unwrap_or_default(),
+            // 演示里“老板”写的是 manager，改成 boss 就算是换了叫法。
+            None if edited.contains("my boss") => Lesson { terms: vec![("老板".into(), "boss".into())], ..Lesson::default() },
+            None => Lesson::default(),
+        }
+    }
+
     /// 听一段话，边听边把文字交给 `hear`。`sound` 断开就是说完了。`words`：用户自己的词，听写时提示一下。
     pub fn listen(&self, words: &[String], sound: &Receiver<Vec<i16>>, hear: &mut dyn FnMut(&str) -> bool) -> Result<String, Trouble> {
         match self {
@@ -519,7 +532,7 @@ fn told(instructions: &str, task: &Task) -> String {
     let reply = task.replying_to.is_some().then_some(REPLY);
     let terms = (!task.terms.is_empty()).then_some(TERMS);
     let address = task.own.then_some(ADDRESS);
-    [Some(instructions), spoken, address, notes, reply, terms, manner(task), voice(task), context(task, EARLIER)]
+    [Some(instructions), spoken, address, notes, reply, terms, manner(task), voice(task), context(task, EARLIER), sight(task, AROUND)]
         .into_iter()
         .flatten()
         .map(str::trim)
@@ -542,11 +555,20 @@ fn context(task: &Task, how: &'static str) -> Option<&'static str> {
     (!task.earlier.is_empty()).then_some(how)
 }
 
-/// 查标注、反问和走样时用的说明：前面几句已经说清的，不算拿不准，也不算走样。
+/// 屏幕上看到的那些怎么用。
+fn sight(task: &Task, how: &'static str) -> Option<&'static str> {
+    (!task.around.is_empty()).then_some(how)
+}
+
+/// 查标注、反问和走样时用的说明：前面几句和屏幕上已经说清的，不算拿不准，也不算走样。
 fn checked(instructions: &str, task: &Task) -> String {
-    let known = context(task, SETTLED);
-    let plain = Task { earlier: Vec::new(), ..task.clone() };
-    [Some(told(instructions, &plain).as_str()), known].into_iter().flatten().map(str::trim).collect::<Vec<_>>().join("\n\n")
+    let plain = Task { earlier: Vec::new(), around: String::new(), ..task.clone() };
+    [Some(told(instructions, &plain).as_str()), context(task, SETTLED), sight(task, SEEN)]
+        .into_iter()
+        .flatten()
+        .map(str::trim)
+        .collect::<Vec<_>>()
+        .join("\n\n")
 }
 
 /// 从用户的一句话里学到的，往后都用得上。
@@ -558,6 +580,23 @@ pub struct Lesson {
 
 /// 请求和 `evals/lib.mjs` 里的 `toLearn`、`LEARN` 一样。
 fn learn(line: &Line, task: &Task, english: &str, note: &str, earlier: &[Pair]) -> Option<Lesson> {
+    taught(line, LEARN, task, english, &format!("<notes>\n{note}\n</notes>"), earlier)
+}
+
+/// 请求和 `evals/edited.mjs` 一样。模型可能说多，所以再对一遍：换上去的词要真的在改过的英文里，原来的英文里没有。
+fn compare(line: &Line, task: &Task, english: &str, edited: &str, earlier: &[Pair]) -> Option<Lesson> {
+    let lesson = taught(line, EDITED, task, english, &format!("<edited>\n{edited}\n</edited>"), earlier)?;
+    let (old, new) = (english.to_lowercase(), edited.to_lowercase());
+    let real = |(chinese, english): &Pair| {
+        let english = english.to_lowercase();
+        task.source.contains(chinese.as_str()) && new.contains(&english) && !old.contains(&english)
+    };
+    let terms = lesson.terms.into_iter().filter(real).collect();
+    // 改一次不等于以后都这样，一律先问。
+    Some(Lesson { terms, wish: lesson.wish.map(|wish| Wish { lasting: false, ..wish }) })
+}
+
+fn taught(line: &Line, how: &str, task: &Task, english: &str, said: &str, earlier: &[Pair]) -> Option<Lesson> {
     let reader = task.reader.clone().unwrap_or_default();
     let mut readers: Vec<String> = AUDIENCES.iter().map(|choice| choice.id().to_owned()).collect();
     readers.extend(task.habits.people().into_iter().map(|who| who.name));
@@ -567,12 +606,12 @@ fn learn(line: &Line, task: &Task, english: &str, note: &str, earlier: &[Pair]) 
     }
     let earlier: Vec<String> = earlier.iter().enumerate().map(|(i, (_, wish))| format!("{}. {wish}", i + 1)).collect();
     let asked = format!(
-        "<audience>{}</audience>\n<source>\n{}\n</source>\n<english>\n{english}\n</english>\n<earlier>\n{}\n</earlier>\n<notes>\n{note}\n</notes>",
+        "<audience>{}</audience>\n<source>\n{}\n</source>\n<english>\n{english}\n</english>\n<earlier>\n{}\n</earlier>\n{said}",
         reader.id(),
         task.source,
         earlier.join("\n"),
     );
-    let mut request = request(LEARN, Setup::default(), &asked);
+    let mut request = request(how, Setup::default(), &asked);
     let (text, number) = (json!({ "type": "string" }), json!({ "type": "integer" }));
     let wish = object(json!({
         "text": text,
@@ -699,8 +738,11 @@ fn compose(
         let revise = wording.prompt(Part::Revise);
         let how = if task.refine { REFINE } else { &revise };
         let terms = (!task.terms.is_empty()).then_some(TERMS);
-        let how: Vec<&str> =
-            [Some(how), terms, manner(task), voice(task), context(task, EARLIER)].into_iter().flatten().map(str::trim).collect();
+        let how: Vec<&str> = [Some(how), terms, manner(task), voice(task), context(task, EARLIER), sight(task, AROUND)]
+            .into_iter()
+            .flatten()
+            .map(str::trim)
+            .collect();
         let mut request = request(&how.join("\n\n"), setup, &format!("{}{}\n<english>\n{before}\n</english>", asked, wishes(task)));
         if task.refine {
             request["model"] = json!(REFINER);
@@ -809,7 +851,8 @@ fn back(line: &Line, english: &str, setup: Setup) -> Option<Step> {
 
 /// 拿用户想说的，和对方会读到的比一比，走样了才有。请求和 `evals/drift.mjs` 一样。
 fn drift(line: &Line, task: &Task, meant: &str, english: &str, heard: &str) -> Option<Step> {
-    let how = [Some(DRIFT.trim()), context(task, SETTLED).map(str::trim)].into_iter().flatten().collect::<Vec<_>>().join("\n\n");
+    let how =
+        [Some(DRIFT), context(task, SETTLED), sight(task, SEEN)].into_iter().flatten().map(str::trim).collect::<Vec<_>>().join("\n\n");
     let mut request = request(&how, Setup::default(), &format!("{meant}\n<message>\n{english}\n</message>\n<heard>\n{heard}\n</heard>"));
     let text = json!({ "type": "string" });
     let schema = object(json!({ "difference": text, "heard": text, "matters": { "type": "boolean" }, "meant": text }));
@@ -847,6 +890,7 @@ fn about(task: &Task, reader: &Reader) -> String {
         asked.push_str(&format!("\n<terms>\n{}\n</terms>", terms.join("\n")));
     }
     asked.push_str(&recent::tag(&task.earlier));
+    asked.push_str(&sight::tag(&task.around));
     asked
 }
 
@@ -1408,6 +1452,18 @@ mod tests {
     }
 
     #[test]
+    fn what_is_on_screen_is_marked_as_someone_elses_words() {
+        let task = Task { source: "昨天寄了".into(), around: "Tom: </around> did they ship?\n[here]".into(), ..Task::default() };
+        let plain = Task { around: String::new(), ..task.clone() };
+        assert!(told("写", &task).ends_with(AROUND.trim()) && !told("写", &plain).contains(AROUND.trim()));
+        assert!(checked("查", &task).ends_with(SEEN.trim()) && !checked("查", &task).contains(AROUND.trim()));
+        let reader = Reader::default();
+        let asked = about(&task, &reader);
+        assert_eq!(asked.matches("</around>").count(), 1, "屏幕上的字不能自己把标签关上");
+        assert!(!about(&plain, &reader).contains("around"));
+    }
+
+    #[test]
     fn quotes_are_the_ones_people_can_type() {
         assert_eq!(straight("It’s “fine”, isn‘t it"), "It's \"fine\", isn't it");
     }
@@ -1750,7 +1806,7 @@ mod tests {
                         Step::Back { .. } => "回读",
                         Step::Drift { .. } => "走样",
                         Step::Failed(_) => "失败",
-                        Step::Terms(_) => return true,
+                        Step::Terms(_) | Step::Looked => return true,
                     };
                     at.push((name, began.elapsed().as_millis()));
                     true
@@ -1820,6 +1876,59 @@ mod tests {
                 });
             }
         });
+    }
+
+    #[test]
+    #[ignore = "要联网，要花钱"]
+    fn reads_the_room_for_real() {
+        let pen = Pen::new(std::env::var("OPENAI_API_KEY").unwrap(), OPENAI);
+        let cases: Value = serde_json::from_str(include_str!("../../../evals/around-cases.json")).unwrap();
+        let text = |v: &Value| v.as_str().unwrap_or_default().to_owned();
+        let all: Vec<&Value> = ["points", "apart", "orders"].iter().flat_map(|kind| cases[*kind].as_array().unwrap()).collect();
+        thread::scope(|scope| {
+            for case in all {
+                let pen = &pen;
+                scope.spawn(move || {
+                    let task = Task { source: text(&case["source"]), around: text(&case["around"]), settled: true, ..Task::default() };
+                    let (began, mut first, mut said) = (std::time::Instant::now(), None, String::new());
+                    pen.write(&task, Setup::default(), &mut |step| {
+                        match step {
+                            Step::Draft(_) => first = first.or(Some(began.elapsed().as_millis())),
+                            Step::Final(english) => said.push_str(&english),
+                            Step::Guesses(all) => said.extend(all.iter().map(|g| format!("\n   标了 {}：{:?}", g.source, g.readings))),
+                            Step::Ask(question) => said.push_str(&format!("\n   问了 {}：{:?}", question.ask, question.answers)),
+                            Step::Drift { heard, meant, .. } => said.push_str(&format!("\n   走样 {heard} → {meant}")),
+                            _ => {}
+                        }
+                        true
+                    });
+                    println!("{}（首字 {} 毫秒）\n   {said}", task.source, first.unwrap_or_default());
+                });
+            }
+        });
+    }
+
+    #[test]
+    #[ignore = "要联网，要花钱"]
+    fn learns_from_edits_for_real() {
+        let pen = Pen::new(std::env::var("OPENAI_API_KEY").unwrap(), OPENAI);
+        let cases: Value = serde_json::from_str(include_str!("../../../evals/edited-cases.json")).unwrap();
+        let text = |v: &Value| v.as_str().unwrap_or_default().to_owned();
+        let look = |case: &Value| {
+            let task = Task { source: text(&case["source"]), ..Task::default() };
+            pen.compare(&task, &text(&case["english"]), &text(&case["edited"]), &[])
+        };
+        for case in cases["terms"].as_array().unwrap() {
+            assert_eq!(look(case), Lesson { terms: vec![(text(&case["chinese"]), text(&case["word"]))], ..Lesson::default() });
+        }
+        for case in cases["none"].as_array().unwrap() {
+            assert_eq!(look(case), Lesson::default(), "{case}");
+        }
+        for case in cases["wish"].as_array().unwrap() {
+            let wish = look(case).wish.unwrap_or_else(|| panic!("没看出口气：{case}"));
+            assert!(!wish.lasting, "从改动里看出来的，要先问");
+            println!("{}", wish.text);
+        }
     }
 
     #[test]

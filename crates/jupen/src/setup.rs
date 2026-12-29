@@ -75,9 +75,15 @@ pub struct Setup {
     pub audience: &'static Choice,
     pub hotkey: Combo,
     pub service: Service,
+    /// 写之前先看一眼输入框周围的对话。
+    pub looks: bool,
+    /// 写完后看用户又改了什么，好问要不要记住。
+    pub learns: bool,
 }
 
-const FIRST: Setup = Setup { language: &LANGUAGES[0], audience: &AUDIENCES[0], hotkey: Combo::ALT_E, service: OPENAI };
+/// 会多读屏幕上的字的两样，都要用户自己打开。
+const FIRST: Setup =
+    Setup { language: &LANGUAGES[0], audience: &AUDIENCES[0], hotkey: Combo::ALT_E, service: OPENAI, looks: false, learns: false };
 
 /// 纸条、托盘和设置窗口里都要写出快捷键，从这里取。
 static NOW: RwLock<Setup> = RwLock::new(FIRST);
@@ -145,6 +151,8 @@ impl Setup {
             audience: pick(&AUDIENCES, "audience"),
             hotkey: word(&saved["hotkey"]).parse().unwrap_or(Combo::ALT_E),
             service: service.map_or(OPENAI, |service| Service { plan: service.is_openai() && saved["service"]["plan"] == true, ..service }),
+            looks: saved["looks"] == true,
+            learns: saved["learns"] == true,
         }
     }
 
@@ -155,6 +163,8 @@ impl Setup {
             "audience": self.audience.id,
             "hotkey": self.hotkey.stored(),
             "service": { "address": self.service.address, "model": self.service.model, "plan": self.service.plan },
+            "looks": self.looks,
+            "learns": self.learns,
         })
     }
 
@@ -206,10 +216,20 @@ mod tests {
             audience: &AUDIENCES[2],
             hotkey: "Ctrl Shift W".parse().unwrap(),
             service: Service::new("http://localhost:11434/v1", "qwen3:8b").unwrap(),
+            looks: true,
+            learns: true,
         };
         assert_eq!(Setup::parse(setup.json().to_string().as_bytes()), setup);
         let plan = Setup { service: PLAN, ..setup };
         assert_eq!(Setup::parse(plan.json().to_string().as_bytes()), plan);
+    }
+
+    #[test]
+    fn it_reads_the_screen_and_learns_from_edits_only_when_asked_to() {
+        for saved in ["{}", r#"{"looks":"yes","learns":1}"#] {
+            let setup = Setup::parse(saved.as_bytes());
+            assert!(!setup.looks && !setup.learns, "{saved}");
+        }
     }
 
     #[test]

@@ -226,7 +226,7 @@ fn write(pen: &Pen, task: Task, setup: Setup) -> Result<Done, Failure> {
             Step::Drift { heard, meant, .. } => done.drift = Some((heard, meant)),
             Step::Reader(who) => done.to = Some((who.name, true)),
             Step::Failed(why) => failed = Some(why),
-            Step::DraftDone | Step::Fine | Step::Terms(_) => {}
+            Step::DraftDone | Step::Fine | Step::Terms(_) | Step::Looked => {}
         }
         true
     });

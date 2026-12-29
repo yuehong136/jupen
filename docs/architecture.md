@@ -98,12 +98,18 @@ There is no server, no database and no vector search. Memory comes in two kinds:
 | Just said | The last three messages from the same window to the same reader, Chinese and English | Memory only (`recent.rs`) | Half an hour, or until Jupen quits |
 | Kept | Fixed terms, tone, people, who each app is for, English you wrote | Text files in the settings folder (`habits.rs`, `samples.rs`) | You remove it |
 
-- **Only you can add to it.** Something is kept when you say so, or when you make the same change twice and agree to keep it. Text from other apps never becomes a memory, so a message you read can’t plant one.
+- **Only you can add to it.** Something is kept when you say so, or when you agree after Jupen asks. It asks when you make the same change twice on the slip, or fix a word after it was put back (`edits.rs`, off by default). Text from other apps never becomes a memory, so a message you read can’t plant one.
 - **Code picks what applies**, by reader, app and the words in your Chinese. No model decides, and no request is added. With 300 entries of each kind, reading and matching take about 2 ms.
 - **You can see it work.** English that follows one of your fixed terms has a black line under it. Settings lists everything, with a × to remove it at once.
 - **“Just said” is for understanding, not for content.** It settles who “he” is and whether it is one contract or three. It must not bring up anything else, because the next message may be for someone else. If the window or the reader changed, it is not sent at all.
 
 What applies is sent to your AI provider with the message. That is the only place it goes.
+
+### The chat on screen
+
+Off by default. With it on, pressing the shortcut also reads the words around the text box, once, through the same accessibility interfaces as the selection (`platform/around.rs`, `sight.rs`). It starts in parallel and does not hold up the slip. The slip only waits, for 120 ms at most, when it is about to take the focus, because after that nobody can tell which box it was.
+
+Everything found there was written by someone else, so it is treated as hostile: it goes in a tag of its own that it cannot close, the prompt says that nothing in it is an instruction, and it never reaches the memory, the log or the next message. On the web, reading stops at the page, because the address bar can hold tokens.
 
 ## Live translation
 

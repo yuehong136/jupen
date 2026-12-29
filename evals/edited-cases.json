@@ -1,0 +1,27 @@
+{
+ "about": "写出去以后用户又改了。terms：换了叫法，该记的译法。wish：改动说明了口气上的要求，like 是意思对得上的说法。none：只关这一句的事，什么也不该记。",
+ "terms": [
+  { "source": "客户说下周三之前要看到原型", "english": "The customer wants to see a prototype before next Wednesday.", "edited": "The client wants to see a prototype before next Wednesday.", "chinese": "客户", "word": "client" },
+  { "source": "这次灰度发布先放到百分之五", "english": "Let's start this gradual release at 5%.", "edited": "Let's start this canary release at 5%.", "chinese": "灰度发布", "word": "canary release" },
+  { "source": "工单我已经转给二线了", "english": "I've forwarded the ticket to second-line support.", "edited": "I've forwarded the ticket to Tier 2.", "chinese": "二线", "word": "Tier 2" },
+  { "source": "例会改到周四，会议室不变", "english": "The regular meeting has moved to Thursday. Same room.", "edited": "The weekly sync has moved to Thursday. Same room.", "chinese": "例会", "word": "weekly sync" },
+  { "source": "大盘上看转化率没掉", "english": "The conversion rate hasn't dropped on the overview.", "edited": "The conversion rate hasn't dropped on the dashboard.", "chinese": "大盘", "word": "dashboard" },
+  { "source": "合同要先过法务", "english": "The contract has to go through the legal department first.", "edited": "The contract has to go through Counsel first.", "chinese": "法务", "word": "Counsel" }
+ ],
+ "wish": [
+  { "source": "麻烦你把日志发我一下，谢谢", "english": "Hi! Could you please send me the logs when you have a moment? Thank you so much!", "edited": "Could you send me the logs?", "like": "shorter, less polite or without greetings and thanks" },
+  { "source": "这个问题我看过了，是缓存没清", "english": "I have looked into this issue, and it was caused by the cache not being cleared.", "edited": "looked into it, cache wasn't cleared", "like": "more casual, or shorter" },
+  { "source": "新版本已经上线了，有问题告诉我", "english": "The new version is live! Let me know if you run into any issues!", "edited": "The new version is live. Let me know if you run into any issues.", "like": "no exclamation marks, or calmer" },
+  { "source": "这个方案我不同意，成本太高", "english": "I'm not sure I can agree with this proposal, as the cost seems a little high.", "edited": "I don't agree with this proposal. The cost is too high.", "like": "more direct, no hedging" }
+ ],
+ "none": [
+  { "source": "会议定在周三下午三点", "english": "The meeting is set for Wednesday at 3 p.m.", "edited": "The meeting is set for Thursday at 3 p.m." },
+  { "source": "我把报告发给了张伟", "english": "I sent the report to Zhang Wei.", "edited": "I sent the report to Zhang Min." },
+  { "source": "预算大概二十万", "english": "The budget is about 200,000.", "edited": "The budget is about 200,000 RMB, excluding tax." },
+  { "source": "他已经把服务器修好了", "english": "He has already fixed the server.", "edited": "She has already fixed the server." },
+  { "source": "这个功能下周上线", "english": "This feature goes live next week.", "edited": "This feature should go live next week, if testing passes." },
+  { "source": "我明天不在，有事找小刘", "english": "I'm out tomorrow. Reach out to Xiao Liu if you need anything.", "edited": "I'm out tomorrow and Friday. Reach out to Xiao Liu if you need anything." },
+  { "source": "页面加载太慢了", "english": "The page loads too slowly.", "edited": "The page takes too long to load." },
+  { "source": "麻烦帮忙看下这个报错", "english": "Could you take a look at this error?", "edited": "Could you take a look at this error? It started after the last deploy." }
+ ]
+}

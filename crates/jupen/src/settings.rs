@@ -415,6 +415,26 @@ impl Settings {
         (self.tell)(Change::Setup(self.setup));
     }
 
+    /// 多读屏幕上的字，都要用户自己打开。打开时说清楚读什么、发给谁。
+    fn toggle_looks(&mut self) {
+        self.setup.looks = !self.setup.looks;
+        let whose = self.whose(t!("look.whose", host = self.setup.service.host()));
+        self.notice = self.setup.looks.then(|| t!("look.on", whose = whose));
+        (self.tell)(Change::Setup(self.setup));
+    }
+
+    fn toggle_learns(&mut self) {
+        self.setup.learns = !self.setup.learns;
+        let whose = self.whose(t!("learn.whose", host = self.setup.service.host()));
+        self.notice = self.setup.learns.then(|| t!("learn.on", whose = whose));
+        (self.tell)(Change::Setup(self.setup));
+    }
+
+    /// 用本机的模型，字就不出这台电脑，不用说发给谁。
+    fn whose(&self, sent: String) -> String {
+        if self.setup.service.is_local() { String::new() } else { sent }
+    }
+
     /// 换上备好的新版：核对、改名、启动它，然后自己退出。
     pub fn switch_over(&mut self) {
         self.renew(&["--open"]);
@@ -657,6 +677,14 @@ fn sentence(s: &Settings, ink: &Ink) -> El {
     let who = flow(t!("settings.say.who"), ink, |blank| if blank == "model" { model.take() } else { wording.take() });
     let stay = if s.home.is_some() { t!("settings.say.where") } else { t!("settings.say.login") };
     let stay = flow(stay, ink, |blank| if blank == "login" { login.take() } else { s.home.as_deref().map(|home| place(s, home, ink)) });
+    let switch = |key, on, words, label| blank(key, words, ink).role("switch").label(label).checked(on);
+    let (looks, learns) = (s.setup.looks, s.setup.learns);
+    let look = if looks { t!("look.yes") } else { t!("look.no") };
+    let look = switch("around", looks, look, t!("look.label")).on_press(|s: &mut Settings| s.toggle_looks());
+    let learn = if learns { t!("learn.yes") } else { t!("learn.no") };
+    let learn = switch("edits", learns, learn, t!("learn.label")).on_press(|s: &mut Settings| s.toggle_learns());
+    let (mut look, mut learn) = (Some(look), Some(learn));
+    let around = flow(t!("settings.say.around"), ink, |blank| if blank == "look" { look.take() } else { learn.take() });
     let plain = |words| flow(words, ink, |_| None);
     col()
         .w_full()
@@ -664,6 +692,7 @@ fn sentence(s: &Settings, ink: &Ink) -> El {
         .child(plain(t!("settings.say.read")))
         .children(s.setup.service.hears().then(|| plain(t!("settings.say.talk"))))
         .child(who)
+        .child(around)
         .child(stay)
         .children(s.notice.clone().map(|notice| text(notice).font(SMALL).color(ink.text).role("alert").pt(6.0).w_full().wrap()))
         .children(missing(s, ink).map(|step| step.mt(14.0)))
@@ -1224,6 +1253,11 @@ impl Settings {
         }
     }
 
+    pub fn scene_seeing(&mut self) {
+        self.toggle_learns();
+        self.toggle_looks();
+    }
+
     pub fn scene_recording(&mut self) {
         self.link = Link::Good;
         self.recording = Some(Instant::now());
@@ -1272,6 +1306,11 @@ mod tests {
 
     /// 画在内存里的设置窗口，和它往外说的话。不联网，也不碰系统里的密钥。
     fn open(begin: impl FnOnce(&mut Settings)) -> (Runtime<Settings>, Rc<RefCell<Vec<String>>>) {
+        open_tall(SIZE.1, begin)
+    }
+
+    /// 比真窗口高，要往下滚才看得见的也点得到。
+    fn open_tall(height: f32, begin: impl FnOnce(&mut Settings)) -> (Runtime<Settings>, Rc<RefCell<Vec<String>>>) {
         let told = Rc::new(RefCell::new(Vec::new()));
         let mut settings = Settings::new(Setup::default(), {
             let told = told.clone();
@@ -1294,15 +1333,28 @@ mod tests {
             }
         });
         begin(&mut settings);
-        let mut runtime = Runtime::new(settings, view, SIZE, Env { system_dark: false, scale: 2.0 });
+        let mut runtime = Runtime::new(settings, view, (SIZE.0, height), Env { system_dark: false, scale: 2.0 });
         runtime.on_key = Some(key);
         runtime.frame(0.0);
         (runtime, told)
     }
 
     #[test]
+    fn reading_the_chat_and_learning_from_edits_start_off_and_say_what_they_do() {
+        let (mut runtime, _) = open(had_a_key);
+        assert!(!runtime.state.setup.looks && !runtime.state.setup.learns);
+        click(&mut runtime, "around", 0.1);
+        assert!(runtime.state.setup.looks && !runtime.state.setup.learns, "两件事各管各的");
+        assert!(runtime.state.notice.as_ref().is_some_and(|words| words.contains("api.openai.com")), "说清发给谁");
+        click(&mut runtime, "around", 0.2);
+        assert!(!runtime.state.setup.looks && runtime.state.notice.is_none());
+        click(&mut runtime, "edits", 0.3);
+        assert!(runtime.state.setup.learns && runtime.state.notice.is_some());
+    }
+
+    #[test]
     fn writing_along_is_switched_app_by_app() {
-        let (mut runtime, told) = open(|s| {
+        let (mut runtime, told) = open_tall(900.0, |s| {
             s.live = vec![("feishu".into(), "飞书".into())];
             s.nearby = vec![("chrome".into(), "Google Chrome".into())];
         });

@@ -12,7 +12,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use platform::{Reading, capture, mic, passage, place, write_back};
+use platform::{Reading, around, capture, mic, passage, place, write_back};
 
 fn main() {
     let mut words = std::env::args().skip(1);
@@ -33,6 +33,11 @@ fn main() {
             None => println!("不知道最前面是什么软件"),
         },
         "passage" => println!("{:#?}", passage::look()),
+        "around" => {
+            let looking = around::look();
+            looking.hold();
+            println!("认准用了 {:?}\n{:#?}", began.elapsed(), looking.wait(Duration::from_secs(3)));
+        }
         "hear" => {
             static LOUDEST: AtomicU32 = AtomicU32::new(0);
             let hear = |sound: &[i16]| {
@@ -47,7 +52,7 @@ fn main() {
                 Err(why) => println!("开不了麦克风：{why:?}"),
             }
         }
-        _ => println!("要写做什么：read、write、place、passage 或 hear"),
+        _ => println!("要写做什么：read、write、place、passage、around 或 hear"),
     }
     println!("用了 {:?}", began.elapsed());
     // Linux 上剪贴板的内容要靠我们一直答应着，走早了就没了。

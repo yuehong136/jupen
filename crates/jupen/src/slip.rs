@@ -68,6 +68,8 @@ pub struct Task {
     pub samples: Vec<String>,
     /// 刚才在同一个窗口写出去的几句：（中文，英文）。
     pub earlier: Vec<Pair>,
+    /// 输入框周围的对话，见 `sight.rs`。用户打开了才有。
+    pub around: String,
     /// 用户还在一下一下地换，等停下来再写。
     pub unsettled: bool,
     /// 边打边译：用户没开口要，能省的先省，细看时再补。
@@ -193,6 +195,8 @@ pub enum Step {
     Final(String),
     /// 这次用得上的固定译法，译文里出现了就画上墨线：这是用户定的。
     Terms(Vec<String>),
+    /// 看过周围的对话了，跟用户说一声。
+    Looked,
     /// 逐句核对过，一个字都不用改。
     Fine,
     /// 定稿里拿不准的地方。没有就是空的。
@@ -342,6 +346,8 @@ pub struct Slip {
     pub other: Option<Version>,
     /// 照着写的固定译法。
     pub terms: Vec<String>,
+    /// 这句是看过周围的对话写的。
+    looked: bool,
     /// 出了点小岔子，在墨条上说一句，不耽误接着用。
     pub aside: Option<Aside>,
     /// 用户已经按过 Enter，定稿一好就写。
@@ -388,6 +394,7 @@ impl Slip {
             english: String::new(),
             guesses: Vec::new(),
             terms: Vec::new(),
+            looked: false,
             question: None,
             ear: None,
             reading: false,
@@ -424,6 +431,7 @@ impl Slip {
         self.english.clear();
         self.guesses.clear();
         self.terms.clear();
+        self.looked = false;
         self.question = None;
         self.fresh.clear();
         self.unread();
@@ -460,6 +468,7 @@ impl Slip {
             manners: Vec::new(),
             samples: Vec::new(),
             earlier: Vec::new(),
+            around: String::new(),
             unsettled: false,
             live: false,
             mending: false,
@@ -644,6 +653,7 @@ impl Slip {
                 self.phase = Phase::Ready;
             }
             Step::Terms(terms) => self.terms = terms,
+            Step::Looked => self.looked = true,
             // 用户自己选过了就听用户的，除非用户又亲口说了一次。
             Step::Reader(who) if !self.reading && self.paper() && self.phase != Phase::Writing && !(self.settled && who.guessed) => {
                 self.reader = who.clone();
@@ -925,6 +935,18 @@ impl Slip {
         Todo::Translate(Task { mending: true, ..self.task(Some(self.english.clone())) })
     }
 
+    /// 用户点了头，这个词以后都写成 `chosen`：手上这句里写的还不是它，就只改这一处。
+    pub fn use_term(&mut self, chinese: &str, chosen: &str) -> Todo {
+        let has = self.english.to_lowercase().contains(&chosen.to_lowercase());
+        if has || !matches!(self.phase, Phase::Marking | Phase::Ready) || self.queued {
+            return Todo::Nothing;
+        }
+        self.notes.push(format!("“{chinese}”写成 {chosen}，别的不动"));
+        self.refining = false;
+        self.phase = Phase::Revising;
+        Todo::Translate(Task { mending: true, ..self.task(Some(self.english.clone())) })
+    }
+
     fn write(&mut self, text: String) -> Todo {
         self.queued = false;
         self.phase = Phase::Writing;
@@ -1099,6 +1121,7 @@ impl Slip {
             Phase::Composing => String::new(),
             Phase::Draft | Phase::Polishing | Phase::Revising if self.queued => t!("slip.noted_final").into(),
             Phase::Draft | Phase::Polishing if self.refining => t!("slip.noted_check").into(),
+            Phase::Draft if self.looked => t!("slip.looked").into(),
             Phase::Draft => t!("sample.draft").into(),
             Phase::Polishing => t!("slip.polish").into(),
             Phase::Marking => t!("slip.mark").into(),

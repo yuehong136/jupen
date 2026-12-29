@@ -102,7 +102,7 @@ OpenAI is the default. DeepSeek, Qwen, Kimi, Zhipu, Doubao, OpenRouter, Ollama o
 
 ## What leaves your computer
 
-The text you select or say goes to the provider you picked, straight from your computer. Jupen has no server, no account, and no analytics. Your key stays in Windows Credential Manager, the macOS Keychain, or your Linux keyring. Details are in [PRIVACY.md](PRIVACY.md).
+The text you select or say goes to the provider you picked, straight from your computer. Jupen has no server, no account, and no analytics. It reads the chat around your text, or learns from how you edit its English, only after you turn that on in Settings. Your key stays in Windows Credential Manager, the macOS Keychain, or your Linux keyring. Details are in [PRIVACY.md](PRIVACY.md).
 
 ## How good is it
 

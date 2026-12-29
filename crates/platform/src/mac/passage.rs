@@ -13,10 +13,11 @@ use objc2_core_graphics::{
 use crate::common::paragraph;
 use crate::system::ax::{self, Element};
 use crate::system::place;
-use crate::system::selection::{can_type, focused, same_form};
+use crate::system::selection::{can_type, focused};
 use crate::system::target::{front_pid, running};
 
 pub use crate::common::{Look, Passage};
+pub use crate::words::same_form;
 
 /// 比这长的段落不译：停一下就要重写一遍，又慢又费钱。
 pub const MAX_CHARS: usize = 600;
@@ -79,6 +80,13 @@ fn identity(element: &Element) -> Vec<i32> {
         id.extend([frame.left, frame.top, frame.right]);
     }
     id
+}
+
+/// 正在写字的输入框里的全文。密码框、只能看的和太长的都不看。
+pub fn written() -> Option<String> {
+    let element = focused().ok()?;
+    let long = element.number("AXNumberOfCharacters").is_some_and(|count| count > MAX_ALL);
+    (!long && !element.is_password() && can_type(&element)).then(|| element.string("AXValue")).flatten()
 }
 
 /// 选中这一段，好让写回把它换掉。写的字已经不是 `text` 了，或者软件不让选，就什么也不动。

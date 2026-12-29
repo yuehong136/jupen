@@ -19,10 +19,12 @@ use windows::Win32::System::JobObjects::{
     JobObjectExtendedLimitInformation, SetInformationJobObject,
 };
 use windows::Win32::System::ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS_EX};
-use windows::Win32::UI::Input::KeyboardAndMouse::{VIRTUAL_KEY, VK_DOWN, VK_E, VK_ESCAPE, VK_MENU, VK_RETURN, VK_SHIFT, VK_SPACE, VK_TAB};
+use windows::Win32::UI::Input::KeyboardAndMouse::{
+    VIRTUAL_KEY, VK_DOWN, VK_E, VK_ESCAPE, VK_LEFT, VK_MENU, VK_RETURN, VK_SHIFT, VK_SPACE, VK_TAB,
+};
 use windows::Win32::UI::WindowsAndMessaging::{SWP_NOZORDER, SetWindowPos};
 
-use super::own::Lab;
+use super::own::{CHAT, Lab};
 use super::{spot, stage};
 
 /// 和原型里的演示内容一致。
@@ -53,9 +55,10 @@ struct Prototype {
 }
 
 impl Prototype {
-    fn start(path: &str, pen: &str, live: bool) -> Result<Self, String> {
+    fn start(path: &str, pen: &str, more: &[&str]) -> Result<Self, String> {
         let mut process = Command::new(path)
-            .args([pen, "--live", "writeback-lab"].iter().take(if live { 3 } else { 1 }))
+            .arg(pen)
+            .args(more)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
             .spawn()
@@ -490,6 +493,65 @@ impl Walk {
         Ok(())
     }
 
+    /// 打开了“看周围的对话”：看得见的才读，密码不读；弹出不能因此变慢。
+    fn around(&mut self, rounds: usize, shot: impl Fn(&Self, &str) -> Result<(), String>) -> Result<(), String> {
+        let seen = RefCell::new(String::new());
+        self.write("看过周围的对话再写", FINAL, |walk| {
+            *seen.borrow_mut() = walk.prototype.heard("看到：", Duration::from_secs(2))?;
+            shot(walk, "looked")?;
+            thread::sleep(Duration::from_millis(3600));
+            walk.tap(VK_RETURN)
+        })?;
+        let seen = seen.into_inner();
+        let whole = seen == format!("{} / {} / 你好， / [here] / 。谢谢！", CHAT[0], CHAT[1]);
+        self.say(whole, &format!("看到的是：{seen}"));
+        self.speed(rounds)
+    }
+
+    /// 打开了“学你的改法”：写好以后改了一个词，下次用到就问，按 0 才记住。
+    fn edits(&mut self, shot: impl Fn(&Self, &str) -> Result<(), String>) -> Result<(), String> {
+        let enter = |walk: &Self| {
+            thread::sleep(Duration::from_millis(4200));
+            walk.tap(VK_RETURN)
+        };
+        let settle = Duration::from_millis(900);
+        self.write("写一句，等会儿改它", FINAL, enter)?;
+        thread::sleep(settle);
+        self.lab.amend("my manager", "my boss");
+        self.tap(VK_LEFT)?;
+        thread::sleep(settle);
+        // 发出去以后，输入框就空了。
+        self.lab.set("", "");
+        self.tap(VK_LEFT)?;
+        let edited = self.prototype.hear("改成了：", Duration::from_secs(3)).unwrap_or_default();
+        self.say(edited == FINAL.replace("my manager", "my boss"), &format!("看出改成了：{edited}"));
+        self.prototype.hear("改动：记下了", Duration::from_secs(2))?;
+
+        let told = RefCell::new(String::new());
+        self.write("下次用到这个词，问一句，按 0 记住", REVISED, |walk| {
+            thread::sleep(Duration::from_millis(4200));
+            shot(walk, "offer-fixed")?;
+            walk.tap(VIRTUAL_KEY(u16::from(b'0')))?;
+            *told.borrow_mut() = walk.prototype.hear("记住：", Duration::from_secs(2))?;
+            thread::sleep(Duration::from_millis(1800));
+            walk.tap(VK_RETURN)
+        })?;
+        let told = told.into_inner();
+        self.say(told == "老板 → boss", &format!("记住的是：{told}"));
+
+        // 只在后面接着写，不是改；这时再按快捷键，也不该冒出什么来。
+        self.write("再写一句，后面接着写", FINAL, enter)?;
+        thread::sleep(settle);
+        self.lab.amend("谢谢！", "谢谢！明天见");
+        self.tap(VK_LEFT)?;
+        thread::sleep(settle);
+        self.lab.set("", "");
+        self.tap(VK_LEFT)?;
+        let quiet = self.prototype.hear("改成了：", Duration::from_millis(1500)).is_err();
+        self.say(quiet, "只是接着写，不当成改");
+        Ok(())
+    }
+
     /// 记得刚才在这个窗口说过什么；给它看自己写的英文，以后照着写。
     fn recall(&mut self, shot: impl Fn(&Self, &str) -> Result<(), String>) -> Result<(), String> {
         const MINE: &str = "hey, quick one - can you take a look at the PR when you get a sec? no rush, tomorrow is fine";
@@ -507,6 +569,8 @@ impl Walk {
         })?;
         let along = along.into_inner();
         self.say(along == "前文 1 句，样子 0 段", &format!("带上的是：{along}"));
+        let spied = self.prototype.seen.borrow().iter().any(|line| line.contains("看到：") || line.contains("改成了："));
+        self.say(!spied, "没打开，就不看周围的对话，也不看改了什么");
 
         stage::seed("text")?.restore()?;
         let before = Snapshot::take()?;
@@ -748,9 +812,15 @@ impl Walk {
 /// `lead`：空白纸条出现后，过多久开始打字。
 pub fn walk(path: &str, kind: &str, part: Option<&str>, rounds: usize, lead: Duration, shots: Option<&str>) -> Result<bool, String> {
     let wants = |name: &str| part.is_none_or(|part| part == name);
+    let more: &[&str] = match part {
+        Some("live") => &["--live", "writeback-lab"],
+        Some("around") => &["--looks"],
+        Some("edits") => &["--learns"],
+        _ => &[],
+    };
     let mut walk = Walk {
-        prototype: Prototype::start(path, if part == Some("real") { "--key-from-env" } else { "--demo" }, part == Some("live"))?,
-        lab: Lab::open(kind)?,
+        prototype: Prototype::start(path, if part == Some("real") { "--key-from-env" } else { "--demo" }, more)?,
+        lab: Lab::open(if part == Some("around") { "chat" } else { kind })?,
         good: true,
         late: kind == "mute",
     };
@@ -763,6 +833,12 @@ pub fn walk(path: &str, kind: &str, part: Option<&str>, rounds: usize, lead: Dur
     }
     if part == Some("live") {
         walk.live(shot)?;
+    }
+    if part == Some("around") {
+        walk.around(rounds, shot)?;
+    }
+    if part == Some("edits") {
+        walk.edits(shot)?;
     }
     if wants("speed") {
         walk.speed(rounds)?;

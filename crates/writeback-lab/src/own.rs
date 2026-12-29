@@ -17,9 +17,9 @@ use windows::Win32::UI::Input::KeyboardAndMouse::{SetFocus, VIRTUAL_KEY, VK_CONT
 use windows::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, CreateMenu, CreateWindowExW, DefWindowProcW, DispatchMessageW, ES_AUTOVSCROLL, ES_MULTILINE, ES_NOHIDESEL, ES_PASSWORD,
     ES_READONLY, GW_CHILD, GWLP_USERDATA, GetMessageW, GetWindow, GetWindowLongPtrW, MF_STRING, MSG, PostMessageW, PostQuitMessage,
-    RegisterClassW, SW_SHOWNA, SWP_NOZORDER, SendMessageW, SetWindowLongPtrW, SetWindowPos, ShowWindow, TranslateMessage, WINDOW_STYLE,
-    WM_APP, WM_CHAR, WM_CLIPBOARDUPDATE, WM_CLOSE, WM_DESTROY, WM_GETTEXT, WM_GETTEXTLENGTH, WM_KEYDOWN, WM_SETFOCUS, WM_SETTEXT,
-    WNDCLASSW, WS_CHILD, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
+    RegisterClassW, SW_SHOWNA, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SendMessageW, SetWindowLongPtrW, SetWindowPos, ShowWindow,
+    TranslateMessage, WINDOW_STYLE, WM_APP, WM_CHAR, WM_CLIPBOARDUPDATE, WM_CLOSE, WM_DESTROY, WM_GETTEXT, WM_GETTEXTLENGTH, WM_KEYDOWN,
+    WM_SETFOCUS, WM_SETTEXT, WNDCLASSW, WS_CHILD, WS_OVERLAPPEDWINDOW, WS_VISIBLE,
 };
 use windows::core::{HSTRING, w};
 
@@ -135,6 +135,24 @@ pub fn window(kind: &str) -> Result<bool, String> {
         let top = make(w!("JupenLab"), &title, WS_OVERLAPPEDWINDOW, None, Some(menu), 640, 300)?;
         let style = WS_CHILD | WS_VISIBLE | WINDOW_STYLE(style as u32);
         let edit = make(class, "", style, Some(top), None, 620, 220)?;
+        if kind == "chat" {
+            // 像聊天窗口：对话在上，输入框在下。还有一个密码框和一行藏起来的，都不该被看见。
+            let _ = SetWindowPos(edit, None, 0, 150, 0, 0, SWP_NOSIZE | SWP_NOZORDER);
+            let seen = WS_CHILD | WS_VISIBLE;
+            let password = WINDOW_STYLE(ES_PASSWORD as u32);
+            for (at, (class, text, style)) in [
+                (w!("STATIC"), CHAT[0], seen),
+                (w!("STATIC"), CHAT[1], seen),
+                (w!("EDIT"), "hunter2", seen | password),
+                (w!("STATIC"), "藏起来的一行", WS_CHILD),
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                let line = make(class, text, style, Some(top), None, 600, 24)?;
+                let _ = SetWindowPos(line, None, 10, 10 + 32 * at as i32, 0, 0, SWP_NOSIZE | SWP_NOZORDER);
+            }
+        }
         if kind == "mute" {
             make(w!("EDIT"), "", style, Some(edit), None, 620, 220)?;
         }
@@ -190,6 +208,9 @@ pub fn window(kind: &str) -> Result<bool, String> {
 
 // ---------------------------------------------------------------- 控制被测窗口
 
+/// `chat` 窗口里别人说的话。
+pub const CHAT: [&str; 2] = ["Tom 10:32", "Did the three signed contracts go out?"];
+
 pub struct Lab {
     process: Child,
     pub top: HWND,
@@ -229,6 +250,17 @@ impl Lab {
         self.select(at, at);
     }
 
+    /// 像用户那样，把写好的 `old` 改成 `new`。
+    pub fn amend(&self, old: &str, new: &str) {
+        let text = self.text().replace('\n', "\r\n");
+        if let Some(at) = text.find(old) {
+            let from = text[..at].encode_utf16().count();
+            self.select(from, from + old.encode_utf16().count());
+            let new = HSTRING::from(new);
+            unsafe { SendMessageW(self.edit, EM_REPLACESEL, Some(WPARAM(1)), Some(LPARAM(new.as_ptr() as isize))) };
+        }
+    }
+
     fn select(&self, from: usize, to: usize) {
         unsafe { SendMessageW(self.edit, EM_SETSEL, Some(WPARAM(from)), Some(LPARAM(to as isize))) };
     }
@@ -254,7 +286,7 @@ impl Lab {
     pub fn fill(&self) {
         // `mute` 里面还套着一层。系统的输入框装不下时会拒收，还把选中的删掉，所以都要放大。
         for edit in [Ok(self.edit), unsafe { GetWindow(self.edit, GW_CHILD) }].into_iter().flatten() {
-            let _ = unsafe { SetWindowPos(edit, None, 0, 0, 1660, 1000, SWP_NOZORDER) };
+            let _ = unsafe { SetWindowPos(edit, None, 0, 0, 1660, 1000, SWP_NOZORDER | SWP_NOMOVE) };
         }
     }
 

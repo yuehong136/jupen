@@ -3,6 +3,7 @@
 //! Wayland 桌面不让程序随便按键，要用户在系统弹出的窗口里允许一次，见 `portal`。
 //! 剪贴板在 Wayland 上也走 X11：桌面自带的 Xwayland 会在两边之间转接，而且谁来读过也看得到。
 
+pub mod around;
 mod atspi;
 pub mod clipboard;
 pub mod keys;
