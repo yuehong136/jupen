@@ -25,7 +25,8 @@ use crate::habits::{self, Habits, Pair};
 use crate::hotkeys::{Heard, Hold, Hotkeys};
 use crate::install;
 use crate::live::{Act, Watcher};
-use crate::pen::{Lesson, Pen, Trouble};
+use crate::pen::{DEMO_MINE, DEMO_TEACH, Lesson, Pen, Trouble};
+use crate::recent::{self, Recent, Talk};
 use crate::samples::{self, Unfit};
 use crate::settings::{Change, Link, Settings};
 use crate::setup::{self, Setup};
@@ -64,7 +65,7 @@ pub enum Event {
     /// 第几次打开时、用户说了以后都要这么译的。
     /// 从用户的一句话里学到的，和问的时候列给模型看的以前的要求。
     Learned(u64, Lesson, Vec<Pair>),
-    Todo(u64, Todo),
+    Todo(u64, Box<Todo>),
     /// 第几次打开时、纸条上有几个数字键管用。
     Digits(u64, usize, bool),
     Fade(u64),
@@ -84,6 +85,8 @@ pub enum Event {
     Summon,
     /// 托盘里点了“复制上一句英文”。
     Last,
+    /// 刚才说过的，有到时候该忘的了。
+    Stale,
 }
 
 /// 现在开着的纸条。
@@ -216,6 +219,10 @@ pub struct Desk {
     pub last: String,
     /// 最近写出去的几段，只在内存里：教口气时，认得出哪些是朱批自己写的。
     pub written: VecDeque<String>,
+    /// 刚才在哪个窗口说过什么，也只在内存里。
+    pub recent: Recent,
+    /// 正在写的这段中文，和说给谁的。写出去了才算“刚才说过的”。
+    pub source: (String, String),
     /// 上一次收起纸条的时候。
     pub used: Option<Instant>,
     /// 刚换上的新版改了什么。等用户写成一句，顺口说一声。
@@ -289,7 +296,7 @@ impl Desk {
                     }
                 }
                 Event::Learned(turn, lesson, earlier) => self.learn(turn == now, lesson, &earlier),
-                Event::Todo(turn, todo) if turn == now => self.carry_out(todo),
+                Event::Todo(turn, todo) if turn == now => self.carry_out(*todo),
                 Event::Digits(turn, guesses, offer) if turn == now => {
                     if let Some(Open { blank: false, reading: false, told: false, live: None, .. }) = self.open {
                         self.keys.hold(Hold::Slip { guesses, offer });
@@ -341,6 +348,17 @@ impl Desk {
                     if let Some(why) = refused {
                         self.settings.update(move |settings, _| settings.notice = Some(why.say().into()));
                     }
+                }
+                Event::Stale => {
+                    let now = Instant::now();
+                    if let Some(next) = self.recent.tidy(now).first() {
+                        self.forget_after(next.saturating_duration_since(now));
+                    }
+                    self.show_habits();
+                }
+                Event::Change(Change::ForgetRecent) => {
+                    self.recent = Recent::default();
+                    self.show_habits();
                 }
                 Event::Change(Change::DropSample(text)) => {
                     if let Err(e) = self.habits.drop_sample(&text) {
@@ -541,7 +559,7 @@ impl Desk {
         }
         let (events, turn) = (self.events.clone(), self.turn.load(Ordering::SeqCst));
         show(&self.over, open.anchor, false, move |slip| {
-            let _ = events.send(Event::Todo(turn, slip.settle_down()));
+            let _ = events.send(Event::Todo(turn, Box::new(slip.settle_down())));
             let _ = events.send(Event::Digits(turn, slip.digits(), slip.offering()));
         });
         self.keys.hold(Hold::Slip { guesses: 0, offer: false });
@@ -717,8 +735,14 @@ impl Desk {
                 }
             }
         });
+        let teaching = demo && self.open.as_ref().is_some_and(|open| open.theirs.as_deref() == Some(DEMO_MINE));
         let (events, now, words) = (self.events.clone(), self.turn.clone(), self.habits.words());
         thread::spawn(move || {
+            if teaching {
+                inbox.iter().for_each(drop);
+                let _ = events.send(Event::Voice(turn, Voice::Done(DEMO_TEACH.into())));
+                return;
+            }
             let mut last = String::new();
             let heard = pen.listen(&words, &inbox, &mut |words| {
                 if words != last {
@@ -745,6 +769,8 @@ impl Desk {
     /// 叫笔写这一段。已经提前写着的话，接着用。
     fn write(&mut self, task: Task) {
         self.study(&task);
+        let who = task.reader.clone().unwrap_or_else(|| self.setup.audience.into());
+        self.source = (task.source.clone(), who.id().to_owned());
         match self.ahead.take().filter(|ahead| ahead.serves(&task)) {
             Some(ahead) => {
                 self.jobs.only(ahead.job);
@@ -759,6 +785,41 @@ impl Desk {
                 self.hand_over(task, job);
             }
         }
+    }
+
+    /// 刚才在这个窗口跟同一个人说过的，听懂“他”“那个”用。看对方的话时用不着。
+    fn just_said(&mut self, task: &Task) -> Vec<Pair> {
+        if task.reading {
+            return Vec::new();
+        }
+        let who = task.reader.clone().unwrap_or_else(|| self.setup.audience.into());
+        self.talking_to(who.id()).map(|talk| self.recent.at(&talk, Instant::now())).unwrap_or_default()
+    }
+
+    /// 写出去了，记住这一句，后面的话可能接着它说。
+    fn just_wrote(&mut self, said: Option<(Talk, String)>, english: &str) {
+        let Some((talk, chinese)) = said else { return };
+        let now = Instant::now();
+        let first = self.recent.tidy(now).is_empty();
+        self.recent.add(talk, &chinese, english, now);
+        self.show_habits();
+        if first {
+            self.forget_after(recent::FRESH);
+        }
+    }
+
+    /// 到时候把刚才说过的删掉。只要还有，就只有一个钟在走。
+    fn forget_after(&self, wait: Duration) {
+        let events = self.events.clone();
+        thread::spawn(move || {
+            thread::sleep(wait);
+            let _ = events.send(Event::Stale);
+        });
+    }
+
+    fn talking_to(&self, reader: &str) -> Option<Talk> {
+        let target = &self.open.as_ref()?.capture.target;
+        Talk::new(&target.app, &target.title(), reader)
     }
 
     /// 先悄悄写着，写出来的留着，不上纸条。
@@ -797,9 +858,13 @@ impl Desk {
     }
 
     /// 交给笔，写一步交一步。
-    fn hand_over(&self, task: Task, job: u64) {
+    fn hand_over(&mut self, task: Task, job: u64) {
         let Some(pen) = self.pen.clone() else { return };
-        let task = task.fitted(&self.habits, self.setup.audience.into());
+        let mut task = task.fitted(&self.habits, self.setup.audience.into());
+        task.earlier = self.just_said(&task);
+        if !task.earlier.is_empty() || !task.samples.is_empty() {
+            self.demo_says(&format!("带上：前文 {} 句，样子 {} 段", task.earlier.len(), task.samples.len()));
+        }
         let (setup, events, jobs) = (self.setup, self.events.clone(), self.jobs.clone());
         thread::spawn(move || {
             if task.unsettled {
@@ -808,7 +873,10 @@ impl Desk {
                     return;
                 }
             }
-            pen.write(&task, setup, &mut |step| jobs.wanted(job) && events.send(Event::Step(job, step)).is_ok());
+            let mut hand = |step| jobs.wanted(job) && events.send(Event::Step(job, step)).is_ok();
+            // 哪几个词是照用户记住的写的，画上墨线。
+            hand(Step::Terms(task.terms.iter().map(|(_, english)| english.clone()).collect()));
+            pen.write(&task, setup, &mut hand);
         });
     }
 
@@ -854,10 +922,11 @@ impl Desk {
         }
     }
 
-    fn show_habits(&self) {
+    fn show_habits(&mut self) {
         let (terms, manners, people) = (self.habits.terms().to_vec(), self.habits.kept_manners(), self.habits.people());
-        let samples = self.habits.samples().to_vec();
+        let (samples, recent) = (self.habits.samples().to_vec(), self.recent.tidy(Instant::now()).len());
         self.settings.update(move |settings, _| {
+            settings.recent = recent;
             (settings.terms, settings.manners, settings.people, settings.samples) = (terms, manners, people, samples);
         });
         self.show_live();
@@ -913,6 +982,9 @@ impl Desk {
             self.last.clone_from(english);
             tray::written();
         }
+        if let Step::Reader(who) = &step {
+            self.source.1 = who.id().to_owned();
+        }
         if let (Step::Guesses(notes), Some(Open { reading: true, .. })) = (&step, &self.open)
             && self.pen.as_ref().is_some_and(|pen| pen.is_demo())
         {
@@ -941,7 +1013,7 @@ impl Desk {
             let before = (slip.digits(), slip.offering());
             let todo = change(slip);
             if todo != Todo::Nothing {
-                let _ = events.send(Event::Todo(turn, todo));
+                let _ = events.send(Event::Todo(turn, Box::new(todo)));
             }
             // 朱批来了就占住数字键，不算数了就还回去。
             let (guesses, offer) = (slip.digits(), slip.offering());
@@ -996,7 +1068,8 @@ impl Desk {
             Todo::ReadBack(english) => self.read_back(english),
             Todo::LookOver(task) => {
                 let Some(pen) = self.pen.clone() else { return };
-                let task = task.fitted(&self.habits, self.setup.audience.into());
+                let mut task = task.fitted(&self.habits, self.setup.audience.into());
+                task.earlier = self.just_said(&task);
                 let (setup, events, jobs, job) = (self.setup, self.events.clone(), self.jobs.clone(), self.jobs.now());
                 thread::spawn(move || {
                     pen.look_over(&task, setup, &mut |step| jobs.wanted(job) && events.send(Event::Step(job, step)).is_ok());
@@ -1109,6 +1182,8 @@ impl Desk {
                 thread::sleep(Duration::from_millis(40));
             }
         }
+        let (chinese, reader) = &self.source;
+        let said = self.talking_to(reader).map(|talk| (talk, chinese.clone()));
         self.last = english.to_owned();
         self.written.push_back(english.to_owned());
         if self.written.len() > WRITTEN {
@@ -1153,6 +1228,7 @@ impl Desk {
             explain(&report, open.capture.selected.is_some())
         };
         println!("写回 {} 毫秒，{:?}", report.took.as_millis(), report.outcome);
+        let said = said.filter(|_| good);
         if cfg!(debug_assertions) {
             println!("  · {report:?}");
         }
@@ -1161,11 +1237,13 @@ impl Desk {
             if !matches!(report.outcome, Outcome::Replaced | Outcome::Inserted) {
                 install::notify(brand::NAME, &message);
             }
+            self.just_wrote(said, english);
             return self.close();
         }
         open.blank = false;
         (open.told, open.wrote) = (true, good);
         show(&self.over, open.anchor, false, move |slip| slip.tell(message, good));
+        self.just_wrote(said, english);
 
         self.fade(if good { GOOD_NEWS } else { BAD_NEWS });
         thread::sleep(GUARD.saturating_sub(pressed.elapsed()));
@@ -1274,7 +1352,8 @@ fn note(event: &Event, now: u64) {
         Event::Voice(_, Voice::Level(_) | Voice::Words(_)) | Event::Step(_, Step::Draft(_)) => {}
         Event::Voice(turn, voice) => println!("  · {ms} 听 {turn} {:?}", std::mem::discriminant(voice)),
         Event::Step(turn, step) => println!("  · {ms} 写 {turn} {:?}", std::mem::discriminant(step)),
-        Event::Todo(turn, todo) => println!("  · {ms} 做 {turn} {:?}", std::mem::discriminant(todo)),
+        Event::Stale => println!("  · {ms} 该忘的忘掉"),
+        Event::Todo(turn, todo) => println!("  · {ms} 做 {turn} {:?}", std::mem::discriminant(&**todo)),
         Event::Fade(turn) => println!("  · {ms} 收起 {turn}"),
         Event::Learned(turn, lesson, _) => {
             println!("  · {ms} 学到 {turn} 译法 {} 条，要求 {} 条", lesson.terms.len(), usize::from(lesson.wish.is_some()))

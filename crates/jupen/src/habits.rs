@@ -281,11 +281,13 @@ impl Habits {
         let wished = self.manners.iter().rev().filter_map(|(key, _)| key.split_once(' ')).map(|(who, _)| who);
         let mut people: Vec<Reader> = Vec::new();
         for who in said.chain(picked).chain(wished).filter_map(|id| self.who(id)) {
+            if people.len() == MOST_PEOPLE {
+                break;
+            }
             if who.preset().is_none() && people.iter().all(|known| known.name != who.name) {
                 people.push(who);
             }
         }
-        people.truncate(MOST_PEOPLE);
         people
     }
 
@@ -518,6 +520,32 @@ mod tests {
         assert_eq!(folder.habits().samples().len(), 1, "不再记着这个人，写给他的也删掉");
         habits.drop_sample("Thanks for the update.\n\nWe'll send the quote on Wednesday.").unwrap();
         assert!(folder.habits().samples().is_empty());
+    }
+
+    /// 用久了记住几千条，每次用之前重读和查找要多久：`cargo test --release -p jupen -- --ignored --nocapture remembering_is_instant`
+    #[test]
+    #[ignore = "只量速度"]
+    fn remembering_is_instant() {
+        for many in [300, 3000] {
+            let folder = Folder::new(&format!("speed-{many}"));
+            fs::create_dir_all(&folder.0).unwrap();
+            let lines = |of: &dyn Fn(usize) -> String| (0..many).map(|n| of(n) + "\n").collect::<String>();
+            fs::write(folder.0.join(TERMS), lines(&|n| format!("专有名词{n} = proper noun {n}"))).unwrap();
+            fs::write(folder.0.join(MANNERS), lines(&|n| format!("读者{} 语气软一点{n} = 记住", n % 50))).unwrap();
+            fs::write(folder.0.join(PEOPLE), lines(&|n| format!("读者{n} = 客户，合作{n}年"))).unwrap();
+            let mut habits = folder.habits();
+            let text = "这个需求先别急着做，等我跟老板对一下专有名词42再说。".repeat(20);
+            let mut took: Vec<u128> = (0..200)
+                .map(|_| {
+                    let began = std::time::Instant::now();
+                    habits.reload();
+                    assert_eq!((habits.terms_in(&[&text]).len() > 1, habits.manners("读者7").len()), (true, MOST_MANNERS));
+                    began.elapsed().as_micros()
+                })
+                .collect();
+            took.sort_unstable();
+            println!("各 {many} 条：中位 {} 微秒，95% 在 {} 微秒内", took[100], took[190]);
+        }
     }
 
     #[test]

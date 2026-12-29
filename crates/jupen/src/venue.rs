@@ -28,7 +28,7 @@ pub struct Venue {
 impl Venue {
     pub fn of(app: &str, title: &str, people: &[Reader]) -> Self {
         let parts = parts(title);
-        if let Some(who) = people.iter().find(|who| parts.iter().any(|part| *part == plain(&who.name))) {
+        if let Some(who) = people.iter().find(|who| parts.iter().any(|part| *part == bare(&who.name))) {
             return Self { key: who.name.clone(), likely: Some(who.name.clone()) };
         }
         let site = if is_repository(title) { SITES.first() } else { SITES.iter().find(|(name, ..)| is_site(title, &parts, name)) };
@@ -60,22 +60,22 @@ fn parts(title: &str) -> Vec<String> {
     for by in BREAKS {
         parts = parts.into_iter().flat_map(|part| part.split(by)).collect();
     }
-    parts.into_iter().map(plain).filter(|part| !part.is_empty()).collect()
+    parts.into_iter().map(bare).filter(|part| !part.is_empty()).collect()
 }
 
 /// 去掉空格、大小写和括号里的话：“(3) 王总 (DM)”就是“王总”。
-fn plain(part: &str) -> String {
+pub fn bare(part: &str) -> String {
     let mut depth = 0_usize;
-    let mut bare = String::new();
+    let mut kept = String::new();
     for c in part.chars() {
         match c {
             '(' | '（' | '[' | '【' => depth += 1,
             ')' | '）' | ']' | '】' => depth = depth.saturating_sub(1),
-            _ if depth == 0 && !c.is_whitespace() => bare.extend(c.to_lowercase()),
+            _ if depth == 0 && !c.is_whitespace() => kept.extend(c.to_lowercase()),
             _ => {}
         }
     }
-    bare.trim_matches(|c: char| !c.is_alphanumeric()).into()
+    kept.trim_matches(|c: char| !c.is_alphanumeric()).into()
 }
 
 #[cfg(test)]

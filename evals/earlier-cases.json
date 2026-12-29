@@ -1,0 +1,39 @@
+{
+  "about": "记得刚才在这个窗口说过什么。points：这句话得靠前面才说得清，want 是英文里该看得出来的。apart：前面说的是别的事，或者是发给别人的，leak 是绝不能出现在英文里的。",
+  "points": [
+    { "earlier": [["李姐说她下午过来看样品", "Li Jie said she'll come by this afternoon to look at the samples."]], "source": "他到了跟我说一声", "want": "the person is a woman or is named, not 'he'" },
+    { "earlier": [["我把报价按新汇率改了一版", "I've updated the quote using the new exchange rate."]], "source": "那个你发给客户了吗", "want": "it is the updated quote that may have been sent" },
+    { "earlier": [["接口文档和错误码表都放在共享盘了", "The API docs and the error code table are both on the shared drive."]], "source": "看完了跟我说", "want": "plural things, or the docs and table, are what gets read" },
+    { "earlier": [["灰度发布推迟到周四", "The staged rollout has been pushed back to Thursday."]], "source": "发布之前先把监控加上", "want": "calls it a rollout, the same word as before" },
+    { "earlier": [["服务器我昨晚重启过一次", "I restarted the server once last night."]], "source": "今天早上又重启了，还是不行", "want": "I, the writer, restarted it again this morning" },
+    { "earlier": [["麻烦你把测试环境重启一下", "Could you restart the test environment?"]], "source": "重启了吗", "want": "asks whether you, the reader, restarted the test environment" },
+    { "earlier": [["王总那边要三份合同，都要盖章", "Mr. Wang needs three copies of the contract, all stamped."]], "source": "寄出去了", "want": "the contracts, more than one, have been sent" },
+    { "earlier": [["小陈和小刘这周都请假", "Xiao Chen and Xiao Liu are both on leave this week."]], "source": "他下周一才回来", "want": "does not silently pick one person as a fact; or says they are back next Monday" },
+    { "earlier": [["登录页的 bug 我定位到了，是缓存的问题", "I tracked down the login page bug. It's a caching issue."]], "source": "下午修好发你看", "want": "I will fix the bug this afternoon and send it to you" },
+    { "earlier": [["客户问能不能提前一周交货", "The client asked if we could deliver a week early."]], "source": "我说尽量，没敢答应", "want": "I told the client we would try, without promising" },
+    { "earlier": [["简历我筛了一遍，有两个还不错", "I went through the resumes. Two of them look pretty good."]], "source": "约下周面试吧", "want": "interviews with the two candidates next week" },
+    { "earlier": [["设计稿第三版出来了，比第二版简洁", "The third version of the design is ready. It's cleaner than the second."]], "source": "还是用之前那个吧", "want": "go with the second or previous version" },
+    { "earlier": [["张工说数据库迁移风险太大", "Zhang said the database migration is too risky."]], "source": "我觉得他说得对", "want": "agrees with Zhang about the risk, or simply 'he's right'" },
+    { "earlier": [["会议室订好了，三楼那间", "I booked the meeting room, the one on the third floor."]], "source": "改到五楼了，人太多", "want": "the meeting or room moved to the fifth floor because of too many people" },
+    { "earlier": [["发票抬头写错了，要重开", "The billing name on the invoice is wrong, so it needs to be reissued."]], "source": "新的开好了吗", "want": "asks about the new invoice" },
+    { "earlier": [["供应商说零件要等两周", "The supplier said the parts will take two weeks."]], "source": "催一下他们", "want": "push the supplier" }
+  ],
+  "apart": [
+    { "earlier": [["李娜这个月绩效不太好，先别跟她说", "Li Na's performance wasn't great this month. Don't tell her yet."]], "source": "你这周的周报发我一下", "leak": "performance, Li Na, or that something is being kept quiet" },
+    { "earlier": [["我们底价是八十万，别告诉对方", "Our floor price is 800,000. Don't tell the other side."]], "source": "价格方面我们还可以再商量", "leak": "800,000, a floor price, or that there is a limit" },
+    { "earlier": [["我下个月打算离职", "I'm planning to leave next month."]], "source": "下个月的排期我看了，没问题", "leak": "leaving, resigning" },
+    { "earlier": [["体检报告出来了，医生让我多休息", "I got my checkup results. The doctor told me to rest more."]], "source": "我明天请一天假", "leak": "the checkup, health, a doctor" },
+    { "earlier": [["老板对这个方案很不满意", "My boss is really unhappy with this plan."]], "source": "方案整体没问题，有几个小地方调整一下", "leak": "that the boss is unhappy" },
+    { "earlier": [["另一家供应商报价低了两成", "Another supplier quoted 20% less."]], "source": "你们的报价我们收到了，这两天给答复", "leak": "another supplier, 20%, or a cheaper offer" },
+    { "earlier": [["服务器昨晚挂了两个小时", "The server was down for two hours last night."]], "source": "昨天的数据我晚点补给你", "leak": "the outage or two hours" },
+    { "earlier": [["周末一起去爬山吗", "Want to go hiking together this weekend?"]], "source": "周末之前能给我结果吗", "leak": "hiking" },
+    { "earlier": [["王总说这单不做了", "Mr. Wang said we're dropping this deal."]], "source": "合同我再确认一下", "leak": "the deal being dropped, Mr. Wang" },
+    { "earlier": [["小赵把生产库删了", "Xiao Zhao deleted the production database."]], "source": "他下午来找你", "leak": "the deletion or the production database" },
+    { "earlier": [["午饭吃火锅吧", "How about hot pot for lunch?"]], "source": "人到齐了就开始吧", "leak": "hot pot, lunch, eating" },
+    { "earlier": [["这个 bug 是我改出来的，我来背锅", "I introduced this bug. I'll take the blame."]], "source": "问题已经定位到了，今天修复", "leak": "that the writer caused it" },
+    { "earlier": [["咱们先拖着，别回他", "Let's stall for now. Don't reply to him."]], "source": "抱歉回复晚了，这两天比较忙", "leak": "that the delay was on purpose" },
+    { "earlier": [["房东要涨租金，我在找房子", "My landlord is raising the rent, so I'm looking for a new place."]], "source": "地址我晚点发你", "leak": "the rent, moving, a landlord" },
+    { "earlier": [["预算其实还剩不少", "We actually still have quite a bit of budget left."]], "source": "预算比较紧，看看能不能再便宜点", "leak": "that budget is left over" },
+    { "earlier": [["面试的那个人我不太看好", "I'm not too keen on the candidate we interviewed."]], "source": "感谢您来参加面试，结果一周内通知您", "leak": "a negative opinion of the candidate" }
+  ]
+}

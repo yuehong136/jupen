@@ -89,6 +89,22 @@ The notes in the margin are in Kaiti. Where the system has none, Jupen brings it
 
 The interface follows the system language and falls back to English. Every sentence is in `crates/jupen/i18n/app/<language>.json`, and the build fails if one is missing. To add a language, copy `en.json`, translate it, and list it in `i18n/locales.json`. `JUPEN_LANG=en` picks one for a single run.
 
+## What it remembers
+
+There is no server, no database and no vector search. Memory comes in two kinds:
+
+| | What | Where | Until |
+| --- | --- | --- | --- |
+| Just said | The last three messages from the same window to the same reader, Chinese and English | Memory only (`recent.rs`) | Half an hour, or until Jupen quits |
+| Kept | Fixed terms, tone, people, who each app is for, English you wrote | Text files in the settings folder (`habits.rs`, `samples.rs`) | You remove it |
+
+- **Only you can add to it.** Something is kept when you say so, or when you make the same change twice and agree to keep it. Text from other apps never becomes a memory, so a message you read can’t plant one.
+- **Code picks what applies**, by reader, app and the words in your Chinese. No model decides, and no request is added. With 300 entries of each kind, reading and matching take about 2 ms.
+- **You can see it work.** English that follows one of your fixed terms has a black line under it. Settings lists everything, with a × to remove it at once.
+- **“Just said” is for understanding, not for content.** It settles who “he” is and whether it is one contract or three. It must not bring up anything else, because the next message may be for someone else. If the window or the reader changed, it is not sent at all.
+
+What applies is sent to your AI provider with the message. That is the only place it goes.
+
 ## Live translation
 
 Off by default, and turned on per app from the tray menu. There is no keyboard hook. Jupen checks how long the keyboard and mouse have been idle. After 0.8 seconds it reads the paragraph at the cursor. If you wrote it just now, it is Chinese, and the input method is not in the middle of a word, the English appears next to it. `Tab` takes it, and typing on puts it away.

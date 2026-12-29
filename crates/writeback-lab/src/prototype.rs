@@ -103,6 +103,13 @@ impl Prototype {
         before.map_or_else(|| self.hear(start, limit), Ok)
     }
 
+    /// 上一次写回以后带上了什么，没带就是空的。
+    fn along(&self) -> String {
+        let seen = self.seen.borrow();
+        let now = seen.iter().rev().take_while(|line| !line.contains("Report {"));
+        now.filter_map(|line| line.get(7..)?.strip_prefix("带上：").map(str::to_owned)).next().unwrap_or_default()
+    }
+
     /// 等原型打印出这样开头的一行，返回后面的部分。
     fn hear(&self, start: &str, limit: Duration) -> Result<String, String> {
         let began = Instant::now();
@@ -483,6 +490,54 @@ impl Walk {
         Ok(())
     }
 
+    /// 记得刚才在这个窗口说过什么；给它看自己写的英文，以后照着写。
+    fn recall(&mut self, shot: impl Fn(&Self, &str) -> Result<(), String>) -> Result<(), String> {
+        const MINE: &str = "hey, quick one - can you take a look at the PR when you get a sec? no rush, tomorrow is fine";
+        let enter = |walk: &Self| {
+            thread::sleep(Duration::from_millis(4200));
+            walk.tap(VK_RETURN)
+        };
+        self.write("先写一句", FINAL, enter)?;
+        let along = RefCell::new(String::new());
+        self.write("接着写一句，带上刚才那句", FINAL, |walk| {
+            thread::sleep(Duration::from_millis(4200));
+            let _ = walk.prototype.hear("（把打印的都收下来）", Duration::from_millis(100));
+            *along.borrow_mut() = walk.prototype.along();
+            walk.tap(VK_RETURN)
+        })?;
+        let along = along.into_inner();
+        self.say(along == "前文 1 句，样子 0 段", &format!("带上的是：{along}"));
+
+        stage::seed("text")?.restore()?;
+        let before = Snapshot::take()?;
+        self.receive(MINE)?;
+        self.summon()?;
+        self.prototype.hear("读完：", Duration::from_secs(6))?;
+        self.hold(Duration::from_millis(1500), || Ok(()))?;
+        let kept = self.prototype.hear("记住：", Duration::from_secs(4))?;
+        thread::sleep(Duration::from_millis(400));
+        shot(self, "taught")?;
+        self.tap(VK_ESCAPE)?;
+        thread::sleep(Duration::from_millis(300));
+        let same = Snapshot::take()?.contents() == before.contents();
+        let still = self.expect(MINE);
+        self.say(
+            same && still.is_ok(),
+            &format!("说“以后照这个写”，记住：{kept}（原文没动，剪贴板没变 {same}）{}", still.err().unwrap_or_default()),
+        );
+
+        let along = RefCell::new(String::new());
+        self.write("再写一句，照着自己的口气", FINAL, |walk| {
+            thread::sleep(Duration::from_millis(4200));
+            let _ = walk.prototype.hear("（把打印的都收下来）", Duration::from_millis(100));
+            *along.borrow_mut() = walk.prototype.along();
+            walk.tap(VK_RETURN)
+        })?;
+        let along = along.into_inner();
+        self.say(along.ends_with("样子 1 段"), &format!("带上的是：{along}"));
+        Ok(())
+    }
+
     fn typing(&mut self, rounds: usize, lead: Duration, shot: impl Fn(&Self, &str) -> Result<(), String>) -> Result<(), String> {
         self.reset("")?;
         let mut typed = Vec::new();
@@ -688,7 +743,7 @@ impl Walk {
     }
 }
 
-/// `part`：`speed`、`write`、`type`、`talk`、`screens`，不写就全跑。`real` 要联网，只有点名才跑。
+/// `part`：`speed`、`write`、`recall`、`type`、`talk`、`screens`，不写就全跑。`real` 要联网，只有点名才跑。
 /// `kind`：测试窗口的种类。`edit` 什么都肯说；`mute` 像微信，不让看输入框里的字。
 /// `lead`：空白纸条出现后，过多久开始打字。
 pub fn walk(path: &str, kind: &str, part: Option<&str>, rounds: usize, lead: Duration, shots: Option<&str>) -> Result<bool, String> {
@@ -764,6 +819,9 @@ pub fn walk(path: &str, kind: &str, part: Option<&str>, rounds: usize, lead: Dur
     }
     if wants("habit") {
         walk.habit(shot)?;
+    }
+    if wants("recall") {
+        walk.recall(shot)?;
     }
     if wants("type") {
         walk.typing(rounds, lead, shot)?;

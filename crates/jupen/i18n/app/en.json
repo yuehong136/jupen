@@ -139,6 +139,7 @@
   "sample.yours": "Make it yours and press Enter",
   "sample.hint": "Write something in Chinese and press Enter",
   "sample.label": "Try a sentence in Chinese",
+  "settings.recent": "Just said: {{count}}, forgotten after 30 minutes",
   "settings.kept": "Remembered",
   "settings.teach": "Hold {{key}} and say “always go easy on clients”, and it remembers.",
   "settings.lots": "Lots of terms?",

@@ -34,6 +34,7 @@ mod pasted;
 mod path;
 mod pen;
 mod reader;
+mod recent;
 mod samples;
 mod service;
 mod settings;
@@ -458,6 +459,8 @@ fn app() {
             asked: false,
             last: String::new(),
             written: Default::default(),
+            recent: Default::default(),
+            source: Default::default(),
             used: None,
             news,
         };
@@ -707,6 +710,7 @@ const WINDOW_SCENES: &[(&str, fn(&mut settings::Settings))] = &[
     ("taught", |s| {
         s.scene_teaching();
         s.keep_voice();
+        s.recent = 3;
     }),
     ("prompts", |s| s.scene_prompts(false)),
     ("prompts-own", |s| s.scene_prompts(true)),
@@ -788,6 +792,15 @@ const SLIP_SCENES: &[(&str, fn(&mut slip::Slip))] = &[
     ("polish", |s| scene(s, 2)),
     ("final", |s| scene(s, 3)),
     ("marks", |s| scene(s, 4)),
+    ("remembered", |s| {
+        s.frame.height = 420.0;
+        s.begin("灰度发布先别急，等埋点补齐了再说".into());
+        s.take(slip::Step::Terms(vec!["staged rollout".into(), "event tracking".into()]));
+        let english = "Let's hold off on the staged rollout until the event tracking is in place.";
+        s.take(slip::Step::Final(english.into()));
+        s.take(slip::Step::Back { english: english.into(), chinese: "先别做灰度发布，等埋点到位再说。".into() });
+        s.take(slip::Step::Guesses(Vec::new()));
+    }),
     ("drifted", |s| {
         s.frame.height = 420.0;
         s.begin("能复现，是 parser 的问题，我周末修一下".into());

@@ -390,6 +390,10 @@ pub fn written<S: 'static>(s: &Slip, ink: &Ink, press: fn(&mut S, Press)) -> El 
     let rest = clear(&mut starts.zip(ends));
 
     let mut base = layer(s, ink).spans(kept);
+    // 照用户记住的译法写的，画墨线：这是用户定的，不是猜的。
+    for range in s.yours() {
+        base = base.text_decoration(TextDecoration::underline(range).color(ink.text).thickness(1.2).offset(4.0));
+    }
     for (number, guess) in s.guesses.iter().enumerate() {
         base =
             base.text_decoration(TextDecoration::underline(guess.range.clone()).wavy().color(ink.red).thickness(1.6).offset(4.0)).inline(

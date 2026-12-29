@@ -70,6 +70,8 @@ pub enum Change {
     },
     /// 不再照着这段写。
     DropSample(String),
+    /// 刚才说过的几句，现在就忘。
+    ForgetRecent,
     /// 在这个软件里打开或关掉边打边译。
     Live(Pair, bool),
 }
@@ -166,6 +168,8 @@ pub struct Settings {
     pub people: Vec<Reader>,
     /// 用户自己写过的英文：（写给谁，那段英文）。
     pub samples: Vec<Pair>,
+    /// 还记着刚才说过的几句。
+    pub recent: usize,
     /// 正在教它一段。
     teaching: Option<samples::Teaching>,
     pub terms_file: Option<PathBuf>,
@@ -234,6 +238,7 @@ impl Settings {
             manners: Vec::new(),
             people: Vec::new(),
             samples: Vec::new(),
+            recent: 0,
             teaching: None,
             terms_file: None,
             live: Vec::new(),
@@ -1026,7 +1031,8 @@ fn terms(s: &Settings, ink: &Ink) -> El {
     let terms = terms.map(|(chinese, english)| one(chinese, format!("{chinese} → {english}"), Change::Forget));
     let people = s.people.iter().map(|who| one(&who.name, who.describe(), Change::DropPerson));
     let voices = s.samples.iter().rev().map(|(who, text)| one(text, voice(who, text), Change::DropSample));
-    let shown: Vec<El> = people.chain(voices).chain(manners).chain(terms).collect();
+    let recent = (s.recent > 0).then(|| one("recent", t!("settings.recent", count = s.recent), |_| Change::ForgetRecent));
+    let shown: Vec<El> = people.chain(voices).chain(manners).chain(terms).chain(recent).collect();
     let more = s.terms.len().saturating_sub(MOST_TERMS);
     let file = s.terms_file.is_some().then(|| {
         el().key("terms-file")
@@ -1279,6 +1285,7 @@ mod tests {
                     Change::DropPerson(name) => format!("不再记着：{name}"),
                     Change::LikeThis { reader, text } => format!("照这个写给 {reader}：{text}"),
                     Change::DropSample(text) => format!("不再照着写：{text}"),
+                    Change::ForgetRecent => "忘掉刚才说的".into(),
                     Change::Live((app, _), on) => format!("边打边译：{app} {on}"),
                     Change::Recording(on) => format!("等快捷键：{on}"),
                     Change::Hotkey(combo) => format!("换成：{combo}"),

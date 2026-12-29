@@ -7,11 +7,15 @@ What changed in each version, in English and then in Chinese. Both go on the rel
 ## 0.1.4
 
 - Jupen can write in your voice. Select some English you wrote yourself, hold `Alt E` and say “以后照这个写”, or paste it in settings. It is kept for that kind of reader, on your computer, and you can remove it any time. Only the voice is copied, never the content, and never your grammar slips
+- Jupen knows what you just said. “寄出去了” becomes “I mailed them out” when the last message was about three contracts. It only looks at the last three messages you wrote with Jupen in the same window, to the same reader, keeps them in memory, and forgets them after half an hour. Settings shows how many there are and can clear them
+- Words written the way you fixed them now have a black line under them
 - English now uses the straight quotes people type. Curly ones were the clearest sign that an AI wrote it
 
 ### 中文
 
 - 朱批能照你的口气写了。选中一段你自己写过的英文，按住 `Alt E` 说“以后照这个写”，或者在设置里贴进去。同事、客户、开源社区各记各的，只存在你的电脑上，随时能删。只学口气，不学内容，也不学语病
+- 朱批记得你刚才说过什么。上一句说的是三份合同，这句“寄出去了”就会写成 I mailed them out。只看你在同一个窗口、对同一个人用朱批写的最近三句，只放在内存里，半小时就忘；设置里看得到有几句，也能马上清掉
+- 照你定的译法写的词，下面画一道黑线
 - 英文里的引号换成了人平时打的直引号。弯引号是最显眼的“AI 味”
 
 ## 0.1.3

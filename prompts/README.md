@@ -14,6 +14,7 @@ Every prompt Jupen uses. They are compiled into the app (`crates/jupen/src/pen.r
 | Work out who it is for | `who`, `audiences.json` |
 | Fixed terms and tone | `terms`, `learn`, `manner` |
 | Sound like the user, from English they wrote | `samples` |
+| Know what was just said in the same window | `earlier`, and `settled` for the checking steps |
 | For evals only | `plain` is the baseline, `intent` is our first long prompt, `marks-line` is the older way to ask for marks |
 
 Users can edit their own copy of four of these in settings: draft, polish, revise and read. The others have to answer in a fixed format.

@@ -66,6 +66,8 @@ pub struct Task {
     pub manners: Vec<String>,
     /// 用户自己写给这类人的英文，照着它的口气写。
     pub samples: Vec<String>,
+    /// 刚才在同一个窗口写出去的几句：（中文，英文）。
+    pub earlier: Vec<Pair>,
     /// 用户还在一下一下地换，等停下来再写。
     pub unsettled: bool,
     /// 边打边译：用户没开口要，能省的先省，细看时再补。
@@ -189,6 +191,8 @@ pub enum Step {
     Draft(String),
     DraftDone,
     Final(String),
+    /// 这次用得上的固定译法，译文里出现了就画上墨线：这是用户定的。
+    Terms(Vec<String>),
     /// 逐句核对过，一个字都不用改。
     Fine,
     /// 定稿里拿不准的地方。没有就是空的。
@@ -336,6 +340,8 @@ pub struct Slip {
     refining: bool,
     /// 精修之前的那版，再按一次就换回去。
     pub other: Option<Version>,
+    /// 照着写的固定译法。
+    pub terms: Vec<String>,
     /// 出了点小岔子，在墨条上说一句，不耽误接着用。
     pub aside: Option<Aside>,
     /// 用户已经按过 Enter，定稿一好就写。
@@ -381,6 +387,7 @@ impl Slip {
             draft: String::new(),
             english: String::new(),
             guesses: Vec::new(),
+            terms: Vec::new(),
             question: None,
             ear: None,
             reading: false,
@@ -416,6 +423,7 @@ impl Slip {
         self.draft.clear();
         self.english.clear();
         self.guesses.clear();
+        self.terms.clear();
         self.question = None;
         self.fresh.clear();
         self.unread();
@@ -451,6 +459,7 @@ impl Slip {
             terms: Vec::new(),
             manners: Vec::new(),
             samples: Vec::new(),
+            earlier: Vec::new(),
             unsettled: false,
             live: false,
             mending: false,
@@ -634,6 +643,7 @@ impl Slip {
                 self.queued = false;
                 self.phase = Phase::Ready;
             }
+            Step::Terms(terms) => self.terms = terms,
             // 用户自己选过了就听用户的，除非用户又亲口说了一次。
             Step::Reader(who) if !self.reading && self.paper() && self.phase != Phase::Writing && !(self.settled && who.guessed) => {
                 self.reader = who.clone();
@@ -815,6 +825,24 @@ impl Slip {
         }
         self.aside = Some(Aside::Offer(what));
         Todo::Offered
+    }
+
+    /// 英文里哪几处是照用户记住的译法写的。画了朱批的地方不算：那是 AI 猜的。
+    pub fn yours(&self) -> Vec<Range<usize>> {
+        let english = self.english.to_ascii_lowercase();
+        let edge = |c: Option<char>| c.is_none_or(|c| !c.is_alphanumeric());
+        let mut found: Vec<Range<usize>> = Vec::new();
+        for term in self.terms.iter().map(|term| term.to_ascii_lowercase()).filter(|term| !term.is_empty()) {
+            for (at, _) in english.match_indices(&term) {
+                let range = at..at + term.len();
+                let whole = edge(english[..at].chars().next_back()) && edge(english[range.end..].chars().next());
+                let free = |other: &Range<usize>| other.end <= range.start || range.end <= other.start;
+                if whole && self.guesses.iter().all(|guess| free(&guess.range)) && found.iter().all(free) {
+                    found.push(range);
+                }
+            }
+        }
+        found
     }
 
     /// 现在能不能按 0 记住。
@@ -1525,6 +1553,19 @@ mod tests {
         s.typing.text = "可以".into();
         let Todo::Translate(task) = s.press(Press::Enter) else { panic!() };
         assert_eq!(task.replying_to.as_deref(), Some("Could we revisit this?"));
+    }
+
+    #[test]
+    fn what_i_decided_is_underlined_in_ink_and_never_over_a_guess() {
+        let mut s = slip();
+        s.begin("灰度发布先别急".into());
+        s.take(Step::Terms(vec!["staged rollout".into(), "hold".into(), "roll".into()]));
+        s.take(Step::Final("Staged rollout: hold off on the staged rollout.".into()));
+        s.take(Step::Guesses(vec![guess(16..24, &["hold off", "skip"])]));
+        let yours: Vec<&str> = s.yours().into_iter().map(|range| &s.english[range]).collect();
+        assert_eq!(yours, ["Staged rollout", "staged rollout"], "半个词不算，画了朱批的不算");
+        s.begin("下一句".into());
+        assert!(s.yours().is_empty());
     }
 
     #[test]

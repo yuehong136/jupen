@@ -139,6 +139,7 @@
   "sample.yours": "改成你的话，按 Enter 再写",
   "sample.hint": "写一句中文，按 Enter",
   "sample.label": "试写一句中文",
+  "settings.recent": "刚才说过的 {{count}} 句，半小时后忘掉",
   "settings.kept": "记住的",
   "settings.teach": "按住 {{key}} 说“以后给客户都软一点”，它就记住。",
   "settings.lots": "专有名词怎么译，",
