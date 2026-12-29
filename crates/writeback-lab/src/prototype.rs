@@ -290,14 +290,18 @@ impl Walk {
         self.reset("")?;
         self.hold(Duration::from_millis(3600), || shot(self, "listening"))?;
         let heard = self.prototype.hear("原文：", Duration::from_secs(4))?;
-        thread::sleep(Duration::from_millis(300));
+        let early = self.prototype.hear("提前写的用上了", Duration::from_millis(300)).is_ok();
+        self.say(early, "松手后没等听完，就先写上了");
         self.tap(VK_RETURN)?;
         let report = self.prototype.hear("写回 ", Duration::from_secs(10))?;
         thread::sleep(Duration::from_millis(500));
         let (got, want) = (self.lab.text(), format!("{FINAL}{ABOVE}你好，{SOURCE}。谢谢！").replace("\r\n", "\n"));
         let same = self.returned(&before, FINAL)?;
         let detail = if got == want { String::new() } else { format!("实际 {got:?}") };
-        self.say(got == want && same && heard == SOURCE, &format!("按住说一句，写到光标处（{report}；剪贴板复原 {same}）{detail}"));
+        self.say(
+            got == want && same && heard == format!("{SOURCE}。"),
+            &format!("按住说一句，写到光标处（{report}；剪贴板复原 {same}）{detail}"),
+        );
 
         // 已经有英文：说怎么改。
         self.write("按住说怎么改，改完写入", REVISED, |walk| {
@@ -777,6 +781,18 @@ pub fn walk(path: &str, kind: &str, part: Option<&str>, rounds: usize, lead: Dur
             walk.prototype.hear("说给：开源社区", Duration::from_secs(2))?;
             shot(walk, "reader")?;
             thread::sleep(Duration::from_millis(1800));
+            walk.tap(VK_RETURN)
+        })?;
+        let sourced = format!("{SOURCE}\n\n> {FINAL}");
+        walk.write("再按一下 Tab，中文原文也一起贴上", &sourced, |walk| {
+            thread::sleep(Duration::from_millis(4200));
+            walk.tap(VK_TAB)?;
+            let next = walk.prototype.hear("说给：", Duration::from_secs(2))?;
+            if next != "开源社区" {
+                return Err(format!("该还是开源社区，只多贴一份原文，却是{next}"));
+            }
+            thread::sleep(Duration::from_millis(300));
+            shot(walk, "sourced")?;
             walk.tap(VK_RETURN)
         })?;
         walk.write("在同一个软件里再写，记得上次说给谁", FINAL, |walk| {

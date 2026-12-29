@@ -131,6 +131,50 @@ enum Offer {
     Manner(String),
 }
 
+/// 交给笔的活，编上号。笔每写一步都核对：又交了新的，旧的就停。
+#[derive(Default)]
+pub struct Jobs {
+    count: AtomicU64,
+    /// 写在纸条上的那件。
+    now: AtomicU64,
+    /// 先悄悄写着的那件。
+    ahead: AtomicU64,
+}
+
+impl Jobs {
+    fn next(&self) -> u64 {
+        self.count.fetch_add(1, Ordering::SeqCst) + 1
+    }
+
+    fn now(&self) -> u64 {
+        self.now.load(Ordering::SeqCst)
+    }
+
+    fn wanted(&self, job: u64) -> bool {
+        job == self.now() || job == self.ahead.load(Ordering::SeqCst)
+    }
+
+    /// 只要这一件，别的都停。0 就是全停。
+    fn only(&self, job: u64) {
+        self.now.store(job, Ordering::SeqCst);
+        self.ahead.store(0, Ordering::SeqCst);
+    }
+}
+
+pub struct Ahead {
+    task: Task,
+    job: u64,
+    /// 已经写出来的，等着上纸条。
+    steps: Vec<Step>,
+}
+
+impl Ahead {
+    /// 最后要写的正是这一份，而且写得顺利。
+    fn serves(&self, task: &Task) -> bool {
+        self.task == *task && !self.steps.iter().any(|step| matches!(step, Step::Failed(_)))
+    }
+}
+
 pub struct Desk {
     /// 盖在原文上的纸条，不抢焦点。
     pub over: OverlayHandle<Slip>,
@@ -148,8 +192,9 @@ pub struct Desk {
     pub unseen: bool,
     /// 第几次打开。
     pub turn: Arc<AtomicU64>,
-    /// 第几件活。笔每写一步都核对：又交了新的，旧的就停。
-    pub job: Arc<AtomicU64>,
+    pub jobs: Arc<Jobs>,
+    /// 话还没听完，先悄悄写着的那一份。
+    pub ahead: Option<Ahead>,
     pub open: Option<Open>,
     /// 用户从这个软件里点了“去允许”，和点的时候。允许了、回来了，就接着做。
     pub owed: Option<(Target, Instant)>,
@@ -232,7 +277,12 @@ impl Desk {
                     install::notify(title, more);
                 }
                 Event::Change(Change::Live(app, on)) => self.set_live(&app, on),
-                Event::Step(job, step) if job == self.job.load(Ordering::SeqCst) => self.step(step),
+                Event::Step(job, step) if job == self.jobs.now() => self.step(step),
+                Event::Step(job, step) => {
+                    if let Some(ahead) = self.ahead.as_mut().filter(|ahead| ahead.job == job) {
+                        ahead.steps.push(step);
+                    }
+                }
                 Event::Learned(turn, lesson, earlier) => self.learn(turn == now, lesson, &earlier),
                 Event::Todo(turn, todo) if turn == now => self.carry_out(todo),
                 Event::Digits(turn, guesses, offer) if turn == now => {
@@ -673,10 +723,40 @@ impl Desk {
         self.change(move |slip| slip.hear(voice));
     }
 
-    /// 叫笔写这一段，写一步交一步。
-    fn write(&self, task: Task) {
+    /// 叫笔写这一段。已经提前写着的话，接着用。
+    fn write(&mut self, task: Task) {
+        self.study(&task);
+        match self.ahead.take().filter(|ahead| ahead.serves(&task)) {
+            Some(ahead) => {
+                self.jobs.only(ahead.job);
+                self.demo_says("提前写的用上了");
+                for step in ahead.steps {
+                    self.step(step);
+                }
+            }
+            None => {
+                let job = self.jobs.next();
+                self.jobs.only(job);
+                self.hand_over(task, job);
+            }
+        }
+    }
+
+    /// 先悄悄写着，写出来的留着，不上纸条。
+    fn write_ahead(&mut self, task: Task) {
+        if self.ahead.as_ref().is_some_and(|ahead| ahead.serves(&task)) {
+            return;
+        }
+        let job = self.jobs.next();
+        self.jobs.ahead.store(job, Ordering::SeqCst);
+        self.hand_over(task.clone(), job);
+        self.ahead = Some(Ahead { task, job, steps: Vec::new() });
+    }
+
+    /// 用户这次说的话里，有没有以后也用得上的。
+    fn study(&self, task: &Task) {
         let Some(pen) = self.pen.clone() else { return };
-        let task = task.fitted(&self.habits, self.setup.audience.into());
+        let task = task.clone().fitted(&self.habits, self.setup.audience.into());
         if pen.is_demo() {
             // 只在演示时打印，自动测试靠它核对输入法打出了什么。
             println!("原文：{}", task.source);
@@ -695,16 +775,21 @@ impl Desk {
                 }
             });
         }
-        let (setup, events, now) = (self.setup, self.events.clone(), self.job.clone());
-        let job = self.job.fetch_add(1, Ordering::SeqCst) + 1;
+    }
+
+    /// 交给笔，写一步交一步。
+    fn hand_over(&self, task: Task, job: u64) {
+        let Some(pen) = self.pen.clone() else { return };
+        let task = task.fitted(&self.habits, self.setup.audience.into());
+        let (setup, events, jobs) = (self.setup, self.events.clone(), self.jobs.clone());
         thread::spawn(move || {
             if task.unsettled {
                 thread::sleep(SETTLE);
-                if now.load(Ordering::SeqCst) != job {
+                if !jobs.wanted(job) {
                     return;
                 }
             }
-            pen.write(&task, setup, &mut |step| now.load(Ordering::SeqCst) == job && events.send(Event::Step(job, step)).is_ok());
+            pen.write(&task, setup, &mut |step| jobs.wanted(job) && events.send(Event::Step(job, step)).is_ok());
         });
     }
 
@@ -837,6 +922,7 @@ impl Desk {
                 }
                 self.write(task);
             }
+            Todo::Ahead(task) => self.write_ahead(task),
             Todo::Address(reader, task) => {
                 if self.pen.as_ref().is_some_and(|pen| pen.is_demo()) {
                     println!("说给：{}", reader.name);
@@ -861,6 +947,14 @@ impl Desk {
                 self.show_habits();
             }
             Todo::ReadBack(english) => self.read_back(english),
+            Todo::LookOver(task) => {
+                let Some(pen) = self.pen.clone() else { return };
+                let task = task.fitted(&self.habits, self.setup.audience.into());
+                let (setup, events, jobs, job) = (self.setup, self.events.clone(), self.jobs.clone(), self.jobs.now());
+                thread::spawn(move || {
+                    pen.look_over(&task, setup, &mut |step| jobs.wanted(job) && events.send(Event::Step(job, step)).is_ok());
+                });
+            }
             Todo::Swapped { chinese, chosen, english } => {
                 let Some(open) = &mut self.open else { return };
                 open.picks.retain(|(c, _)| *c != chinese);
@@ -940,7 +1034,7 @@ impl Desk {
 
     fn read_back(&self, english: String) {
         let Some(pen) = self.pen.clone() else { return };
-        let (setup, events, job) = (self.setup, self.events.clone(), self.job.load(Ordering::SeqCst));
+        let (setup, events, job) = (self.setup, self.events.clone(), self.jobs.now());
         thread::spawn(move || {
             if let Some(step) = pen.read_back(&english, setup) {
                 let _ = events.send(Event::Step(job, step));
@@ -1064,7 +1158,8 @@ impl Desk {
         if let Some(open) = self.open.take() {
             self.used = Some(Instant::now());
             self.turn.fetch_add(1, Ordering::SeqCst);
-            self.job.fetch_add(1, Ordering::SeqCst);
+            self.jobs.only(0);
+            self.ahead = None;
             self.keys.hold(Hold::Nothing);
             let slip = if open.has_focus() { &self.blank } else { &self.over };
             slip.hide();

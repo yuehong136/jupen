@@ -8,11 +8,13 @@ What changed in each version, in English and then in Chinese. Both go on the rel
 
 - Writing for open source, press `Tab` once more to paste your Chinese too, with the English quoted under it. Projects such as [uv](https://github.com/astral-sh/.github/blob/main/AI_POLICY.md) ask for this when you translate with AI. Jupen remembers it for GitHub
 - When the English says something you didn’t, Jupen now tells you. The part a reader would get wrong is underlined in red under your text, and one key puts it right
+- Talking is faster. When you let go after a whole sentence, Jupen starts writing before the transcript is final, so the English comes about half a second sooner
 
 ### 中文
 
 - 写给开源社区时，再按一下 `Tab`，中文原文也一起贴上，英文引用在下面。[uv](https://github.com/astral-sh/.github/blob/main/AI_POLICY.md) 这样的项目要求用 AI 翻译的人这么写。选过一次，在 GitHub 上就一直这样
 - 英文走了样，朱批会自己说出来。对方会读错的地方画上红线，按一个数字就改回你的意思
+- 按住说话更快了。说完一整句松手，不等听写收尾就开始写，英文早出来半秒左右
 
 ## 0.1.2
 

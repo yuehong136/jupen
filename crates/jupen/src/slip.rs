@@ -231,6 +231,8 @@ pub enum Phase {
 pub enum Todo {
     Nothing,
     Translate(Task),
+    /// 话还没听完，多半就是这样了：先悄悄写着，对得上就直接用。
+    Ahead(Task),
     /// 换了说给谁听，记在这个软件名下；已经有东西在写就重写。
     Address(Reader, Option<Task>),
     /// 用户亲口说了是说给谁的，记住这个人。只管这一条，不算这个软件的习惯。
@@ -238,6 +240,8 @@ pub enum Todo {
     Write(String),
     /// 英文换了词，重新回读一遍。
     ReadBack(String),
+    /// 边打边译时省下没做的：回读，再看看有没有走样。
+    LookOver(Task),
     /// 用户换了一种理解：这个中文词现在写成 `chosen`，换回原来的就是空的。
     Swapped {
         chinese: String,
@@ -288,6 +292,8 @@ pub struct Slip {
     pub reading: bool,
     /// 边打边译：只有一条英文，挨着正在打的字。
     pub live: bool,
+    /// 还没写完就展开细看了：边打边译省下没做的，写完要补上。
+    owed: bool,
     /// 桌面不让自己挑位置，纸条在正中间，画成一张对照着看的纸。
     pub centered: bool,
     /// 在回复这段话。
@@ -362,6 +368,7 @@ impl Slip {
             ear: None,
             reading: false,
             live: false,
+            owed: false,
             replying_to: None,
             back: String::new(),
             drift: None,
@@ -398,6 +405,7 @@ impl Slip {
         self.ear = None;
         self.reading = false;
         self.live = false;
+        self.owed = false;
         self.replying_to = None;
         self.own = false;
         self.spoken = false;
@@ -443,11 +451,23 @@ impl Slip {
         self.live = true;
     }
 
-    /// 边打边译的英文，用户要接着细看：变成平常的纸条。还没回读过就补一次。
+    /// 边打边译的英文，用户要接着细看：变成平常的纸条。省下没做的，这时补上。
     pub fn settle_down(&mut self) -> Todo {
         self.live = false;
+        self.owed = matches!(self.phase, Phase::Draft | Phase::Polishing);
         let ready = matches!(self.phase, Phase::Marking | Phase::Ready) && self.back.is_empty();
-        if ready { Todo::ReadBack(self.english.clone()) } else { Todo::Nothing }
+        if ready { self.look_over() } else { Todo::Nothing }
+    }
+
+    fn look_over(&self) -> Todo {
+        Todo::LookOver(self.task(Some(self.english.clone())))
+    }
+
+    /// 还没写完就变了，从头写。这次什么都不省。
+    fn afresh(&mut self) -> Task {
+        self.owed = false;
+        self.phase = Phase::Draft;
+        self.task(None)
     }
 
     /// 选中的是对方的外文：讲成中文。
@@ -548,6 +568,9 @@ impl Slip {
                 if self.queued {
                     return self.write(self.english.clone());
                 }
+                if std::mem::take(&mut self.owed) {
+                    return self.look_over();
+                }
             }
             // 朱批和回读都还算数。没标过的接着标。
             Step::Fine if self.phase == Phase::Revising => {
@@ -623,10 +646,14 @@ impl Slip {
                 ear.levels.rotate_left(1);
                 ear.levels[4] = level;
             }
-            Voice::Words(words) => ear.words = words,
+            Voice::Words(words) => {
+                ear.words = words;
+                return self.ahead();
+            }
             Voice::Ended => {
                 ear.ended = true;
                 ear.levels = [0.0; 5];
+                return self.ahead();
             }
             Voice::Failed(why) => {
                 let heard = self.ear.take().map(|ear| ear.words).unwrap_or_default();
@@ -643,6 +670,41 @@ impl Slip {
             }
         }
         Todo::Nothing
+    }
+
+    /// 松手以后，听到的字比“听完了”早半秒定下来。句子已经完整，就先照它写着。
+    fn ahead(&self) -> Todo {
+        let Some(Ear { ended: true, words, .. }) = &self.ear else { return Todo::Nothing };
+        let words = words.trim();
+        // 每句只在说完整时写一次。不看标点的话，一句要白写四五次。
+        if !words.ends_with(['。', '？', '！', '…', '.', '?', '!']) {
+            return Todo::Nothing;
+        }
+        let mine = |source: String, replying_to: Option<String>| Task {
+            source,
+            replying_to,
+            spoken: true,
+            own: true,
+            notes: Vec::new(),
+            marked: false,
+            ..self.task(None)
+        };
+        Todo::Ahead(match self.phase {
+            _ if self.reading => mine(words.into(), Some(self.source.clone())),
+            Phase::Composing => mine(format!("{}{words}", self.typed()), self.replying_to.clone()),
+            Phase::Marking | Phase::Ready | Phase::Revising => {
+                let mut task = self.task(Some(self.english.clone()));
+                task.notes.push(words.into());
+                task
+            }
+            _ => return Todo::Nothing,
+        })
+    }
+
+    /// 纸上已经打的字。上次留下的话还整段选着，说的就是新的，和打字一样把它换掉。
+    fn typed(&self) -> &str {
+        let text = &self.typing.text;
+        if !text.is_empty() && self.typing.selected() == *text { "" } else { text.trim() }
     }
 
     fn heard(&mut self, words: String) -> Todo {
@@ -662,11 +724,9 @@ impl Slip {
         match self.phase {
             Phase::Composing => {
                 let queued = self.queued;
-                // 上次留下的话还整段选着，说的就是新的，和打字一样把它换掉。
-                let old = !self.typing.text.is_empty() && self.typing.selected() == self.typing.text;
-                let typed = if old { String::new() } else { std::mem::take(&mut self.typing.text) };
+                let said = format!("{}{words}", self.typed());
                 let theirs = self.replying_to.take();
-                self.begin(format!("{}{words}", typed.trim()));
+                self.begin(said);
                 self.replying_to = theirs;
                 (self.spoken, self.own) = (true, true);
                 self.queued = queued;
@@ -675,8 +735,7 @@ impl Slip {
             // 还没写完就补充了一句，带上它从头写。
             Phase::Draft | Phase::Polishing => {
                 self.notes.push(words);
-                self.phase = Phase::Draft;
-                Todo::Translate(self.task(None))
+                Todo::Translate(self.afresh())
             }
             Phase::Marking | Phase::Ready | Phase::Revising => {
                 self.notes.push(words);
@@ -709,10 +768,7 @@ impl Slip {
             Phase::Composing => None,
             // 只是多贴一份原文，英文不用重写。
             _ if self.reader.name == before.name => None,
-            Phase::Draft | Phase::Polishing => {
-                self.phase = Phase::Draft;
-                Some(self.task(None))
-            }
+            Phase::Draft | Phase::Polishing => Some(self.afresh()),
             _ => {
                 // 连着换了几下，只留最后一条。
                 if self.notes.last().is_some_and(|note| note.starts_with(SAY_TO)) {
@@ -1126,11 +1182,13 @@ mod tests {
         s.follow("先别急着做，等我跟老板对一下".into());
         assert!(s.live);
         s.take(Step::Draft("Don't rush".into()));
-        assert_eq!(s.settle_down(), Todo::Nothing, "还没写完，回读会自己来");
+        assert_eq!(s.settle_down(), Todo::Nothing, "还没写完，写完再补");
+        assert!(matches!(s.take(Step::Final("Hold off for now.".into())), Todo::LookOver(_)));
         s.follow("先别急着做，等我跟老板对一下".into());
         s.take(Step::Final("Hold off for now.".into()));
         assert_eq!(s.enter_label(), Some("换成英文"));
-        assert_eq!(s.settle_down(), Todo::ReadBack("Hold off for now.".into()));
+        let Todo::LookOver(task) = s.settle_down() else { panic!("没补上") };
+        assert_eq!(task.english.as_deref(), Some("Hold off for now."));
         assert!(!s.live);
         s.follow("合同我晚点发你".into());
         s.begin("别的话".into());
@@ -1331,6 +1389,43 @@ mod tests {
         s.take(Step::Draft("Mr. Wang".into()));
         s.take(Step::DraftDone);
         assert_eq!(s.take(Step::Final("Done".into())), Todo::Write("Done".into()), "说话时按过 Enter，写完就写入");
+    }
+
+    /// 提前写的那份和听完后要写的一字不差，才接得上。
+    #[test]
+    fn a_whole_sentence_is_written_before_listening_is_quite_over() {
+        let blank = |typed: &str| {
+            let mut s = slip();
+            s.compose();
+            s.typing.text = typed.into();
+            s.typing.set_caret(typed.len());
+            s
+        };
+        let mut reply = blank("");
+        reply.replying_to = Some("Could we revisit this?".into());
+        let mut left = blank("上次的话");
+        left.typing.set_selection(0, left.typing.text.len());
+        let mut read = slip();
+        read.read("Could we revisit this?".into());
+        for step in [Step::Draft("我们能再看看吗".into()), Step::DraftDone, Step::Final("我们能再看看吗".into())] {
+            read.take(step);
+        }
+        let mut done = polished();
+        done.take(Step::Final("Ask my boss first".into()));
+        done.take(Step::Guesses(vec![guess(4..11, &["my boss", "the CEO"])]));
+        for mut s in [blank(""), blank("王总，"), left, reply, read, done] {
+            s.hear(Voice::Start);
+            assert_eq!(s.hear(Voice::Words("可以。".into())), Todo::Nothing, "还按着，后面可能还有话");
+            assert_eq!(s.hear(Voice::Words("可以。周四".into())), Todo::Nothing);
+            assert_eq!(s.hear(Voice::Ended), Todo::Nothing, "半句不写，省得白写");
+            let Todo::Ahead(ahead) = s.hear(Voice::Words("可以。周四吧。".into())) else { panic!("没提前写") };
+            let Todo::Translate(task) = s.hear(Voice::Done("可以。周四吧。".into())) else { panic!("没写") };
+            assert_eq!(ahead, task);
+        }
+        let mut s = blank("");
+        s.hear(Voice::Start);
+        s.hear(Voice::Words("好的。".into()));
+        assert!(matches!(s.hear(Voice::Ended), Todo::Ahead(_)), "松手时已经听全了，马上写");
     }
 
     #[test]

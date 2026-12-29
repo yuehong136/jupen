@@ -330,6 +330,15 @@ impl Pen {
         Some(demo_back(english))
     }
 
+    /// 边打边译时省下没做的，细看时补上：回读，再看看有没有走样。
+    pub fn look_over(&self, task: &Task, setup: Setup, hand: &mut dyn FnMut(Step) -> bool) {
+        let english = task.english.as_deref().unwrap_or_default();
+        match self.line() {
+            Some(line) => drop(proofread(&line, &about(task, &task.reader.clone().unwrap_or_default()), english, setup, hand)),
+            None => drop(self.read_back(english, setup).map(hand)),
+        }
+    }
+
     /// 用户刚才说的那句里，有没有以后也用得上的。`earlier` 是以前提过的要求。
     pub fn learn(&self, task: &Task, earlier: &[Pair]) -> Lesson {
         let (Some(note), Some(english)) = (task.notes.last(), &task.english) else { return Lesson::default() };
@@ -738,12 +747,7 @@ fn compose(
         let (done, steps) = mpsc::channel();
         let (read, english, marks) = (done.clone(), &english, &marks);
         if !task.live {
-            scope.spawn(move || {
-                let step = back(line, english, setup)?;
-                let heard = if let Step::Back { chinese, .. } = &step { chinese.clone() } else { String::new() };
-                read.send(step).ok()?;
-                read.send(drift(line, &meant, english, &heard)?).ok()
-            });
+            scope.spawn(move || proofread(line, &meant, english, setup, &mut |step| read.send(step).is_ok()));
         }
         scope.spawn(move || {
             let answer = |request: &Value| json_in(&line.aside(request)?);
@@ -754,6 +758,15 @@ fn compose(
         });
         steps.into_iter().try_for_each(|step| go_on(hand(step)))
     })
+}
+
+/// 先只看英文读一遍，再拿读到的和本来的意思比。哪步没成就到哪步。
+fn proofread(line: &Line, meant: &str, english: &str, setup: Setup, hand: &mut dyn FnMut(Step) -> bool) -> Option<()> {
+    let step = back(line, english, setup)?;
+    let heard = if let Step::Back { chinese, .. } = &step { chinese.clone() } else { String::new() };
+    let wanted = hand(step);
+    let drift = wanted.then(|| drift(line, meant, english, &heard))??;
+    hand(drift).then_some(())
 }
 
 fn back(line: &Line, english: &str, setup: Setup) -> Option<Step> {
@@ -1204,7 +1217,8 @@ pub const DEMO_REFINED: &str = "Let's not start on this request just yet. I need
 
 /// 假装在听：不管录到什么，都按说话的速度吐出演示用的那句。
 fn demo_words(sound: &Receiver<Vec<i16>>, hear: &mut dyn FnMut(&str) -> bool) -> String {
-    let words: Vec<char> = DEMO_SOURCE.chars().collect();
+    let all = format!("{DEMO_SOURCE}。");
+    let words: Vec<char> = all.chars().collect();
     let mut pieces = 0;
     while sound.recv().is_ok() {
         pieces += 1;
@@ -1212,8 +1226,15 @@ fn demo_words(sound: &Receiver<Vec<i16>>, hear: &mut dyn FnMut(&str) -> bool) ->
             return String::new();
         }
     }
-    thread::sleep(Duration::from_millis(800));
-    if pieces < 6 { String::new() } else { DEMO_SOURCE.into() }
+    if pieces < 6 {
+        thread::sleep(Duration::from_millis(800));
+        return String::new();
+    }
+    // 和真的一样：字先到齐，过一会儿才说听完了。
+    thread::sleep(Duration::from_millis(300));
+    hear(&all);
+    thread::sleep(Duration::from_millis(500));
+    all
 }
 
 /// 演示时不管说了什么，都当成要软一点。
