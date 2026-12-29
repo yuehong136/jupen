@@ -19,6 +19,7 @@ use rune::{AppHandle, DisplayTarget, OverlayHandle, OverlayPlacement};
 use crate::brand;
 use crate::combo::Combo;
 use crate::frame::{self, Anchor, Screen, Spot};
+use crate::guide::{self, Ask};
 use crate::habits::{self, Habits, Pair};
 use crate::hotkeys::{Heard, Hold, Hotkeys};
 use crate::install;
@@ -884,7 +885,7 @@ impl Desk {
                 if let Some(target) = target {
                     platform::ask_for(&target);
                     self.owed = Some((target.clone(), Instant::now()));
-                    thread::spawn(move || tell_when_allowed(&target));
+                    thread::spawn(move || show_the_way(&target));
                 }
                 crate::open_access_page();
             }
@@ -1117,17 +1118,12 @@ fn anchor(place: Place) -> Anchor {
     }
 }
 
-/// 用户在系统设置里允许了，就告诉他可以回去了。那时最前面的是系统设置，他看不出成没成。
-fn tell_when_allowed(target: &Target) {
-    /// 又点了一次“去允许”，前一次就不用等了。
-    static LATEST: AtomicU64 = AtomicU64::new(0);
-    let (mine, began) = (LATEST.fetch_add(1, Ordering::Relaxed) + 1, Instant::now());
-    while began.elapsed() < PERMITTING && LATEST.load(Ordering::Relaxed) == mine {
-        if platform::allowed_in(target) {
-            install::notify(t!("main.allowed"), t!("main.allowed_more"));
-            return;
-        }
-        thread::sleep(Duration::from_secs(1));
+/// 陪用户走到系统设置里那一步。允许了却没看见纸条的，发个通知，好让他知道可以回去了。
+fn show_the_way(target: &Target) {
+    let ask = if platform::allowed() { Ask::More(platform::target::app_title(target.pid)) } else { Ask::first() };
+    let allowed = || platform::allowed_in(target);
+    if !guide::lead(ask, allowed) && allowed() {
+        install::notify(t!("main.allowed"), t!("main.allowed_more"));
     }
 }
 

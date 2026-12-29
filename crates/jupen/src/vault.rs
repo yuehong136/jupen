@@ -102,9 +102,22 @@ pub fn adopt(former: &str) -> bool {
 }
 
 /// 试验版和自动测试的名字也是这样开头的，不是正式版的。
-#[cfg(windows)]
+#[cfg(not(target_os = "linux"))]
 fn is_for_tests(rest: &str) -> bool {
     ["trial.", "test."].iter().any(|other| rest.starts_with(other))
+}
+
+/// 钥匙串里我们存的那些叫什么。只看名字，不读内容，系统不会问用户。
+#[cfg(target_os = "macos")]
+pub fn names() -> Vec<String> {
+    use security_framework::item::{ItemClass, ItemSearchOptions, Limit};
+
+    let start = format!("{}.", brand::ID);
+    let mut search = ItemSearchOptions::new();
+    let all = search.class(ItemClass::generic_password()).load_attributes(true).limit(Limit::All).search().unwrap_or_default();
+    let name = |found: &security_framework::item::SearchResult| found.simplify_dict()?.remove("svce");
+    let ours = |name: &String| name.strip_prefix(&start).is_some_and(|rest| brand::TRIAL || !is_for_tests(rest));
+    all.iter().filter_map(name).filter(ours).collect()
 }
 
 /// 凭据管理器里以 `start` 开头的名字。只看名字。

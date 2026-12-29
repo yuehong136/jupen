@@ -405,5 +405,17 @@
   "first.place_windows": "不用给任何许可。笔的图标默认收在任务栏右边的 ^ 里，把它拖出来，就一直看得见。",
   "first.place_mac": "笔的图标在屏幕顶上的菜单栏里，设置和暂停都在那儿。",
   "first.place_linux": "第一次用时，桌面会问两次：让不让用快捷键，让不让往软件里写。都允许就好，以后不再问。",
-  "tray.write": "写一句"
+  "tray.write": "写一句",
+  "guide.title": "让 Jupen 读到你选中的字",
+  "guide.switch": "在名单里打开 Jupen 的开关",
+  "guide.confirm": "用密码或指纹确认",
+  "guide.plus": "点名单下面的 +",
+  "guide.pick": "选 Jupen",
+  "guide.choose": "点“选取 App”，勾上你要写字的软件",
+  "guide.always": "每个软件旁边都选“随时”",
+  "guide.info": "点 Jupen 旁边的 ⓘ",
+  "guide.add": "加上 {{app}}，选“随时”",
+  "guide.done": "点“完成”",
+  "guide.after": "允许以后，这张纸条自己收走。",
+  "guide.back": "回到刚才的软件，选中中文按 {{key}}。"
 }

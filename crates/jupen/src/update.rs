@@ -3,7 +3,8 @@
 //! 更新地址和公钥在编译时给，源码里没有。没给就不检查更新，自己从源码编译的就是这样。
 //!
 //! 只认签名：清单用 Ed25519 签过，新程序的大小和 SHA-256 写在清单里。服务器被人动了手脚，也换不上假的。
-//! Mac 上只说有新版，点了去下载页：没有苹果的开发者签名，每换一次程序，系统都要用户重新允许一遍，不能悄悄换。
+//!
+//! Mac 上换的是整个 `Jupen.app`。每一版都用同一张证书签名（`scripts/sign.mjs`），系统给过的授权就还在；密钥由旧版亲手交给新版，见 `update/keys.rs`。
 //!
 //! 下载完先让新程序自己报一次版本号，打不开的不换。这一步在后台做：杀毒软件头一次见到它要扫好几秒，不能等到换的时候。
 
@@ -11,8 +12,8 @@ use std::fs::{self, File};
 use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::OnceLock;
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
+use std::sync::{LazyLock, OnceLock};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -22,6 +23,10 @@ use serde_json::Value;
 use ureq::tls::{RootCerts, TlsConfig};
 
 use crate::brand;
+use keys::Keys;
+
+#[path = "update/keys.rs"]
+pub mod keys;
 
 /// 清单的网址，比如 `https://example.com/jupen/latest.json`。
 const FEED: Option<&str> = option_env!("JUPEN_UPDATE_URL");
@@ -37,15 +42,11 @@ const PLATFORM: &str = match (std::env::consts::OS.as_bytes(), cfg!(target_arch 
     (_, true) => "linux-aarch64",
     (_, false) => "linux-x86_64",
 };
-/// 程序文件的扩展名，只有 Windows 有。
-const SUFFIX: &str = std::env::consts::EXE_SUFFIX;
 /// 刚启动时先忙正事。
 const FIRST_LOOK: Duration = Duration::from_secs(if brand::TRIAL { 2 } else { 15 });
 const EVERY: Duration = Duration::from_secs(4 * 60 * 60);
 /// 比这还大就不对劲了。
 const BIGGEST: u64 = 400 << 20;
-/// 换下来的旧程序先叫这个名字，下次启动时删掉。
-pub const REPLACED: &str = if cfg!(windows) { "jupen.replaced.exe" } else { "jupen.replaced" };
 /// 换回旧版后，带着这个启动，好跟用户说一声。
 pub const ROLLED_BACK: &str = "--rolled-back";
 
@@ -58,28 +59,43 @@ const BAD: &str = "bad";
 /// 新版这么久还没站稳，也没退出，就不管了：多半是电脑太忙。
 const LANDS_WITHIN: Duration = Duration::from_secs(90);
 
-/// 要用户自己去下载，不自动换。
-const BY_HAND: bool = cfg!(target_os = "macos");
+/// 换的是什么、怎么换，各系统不一样。
+#[cfg(target_os = "macos")]
+#[path = "update/bundle.rs"]
+mod whole;
+#[cfg(not(target_os = "macos"))]
+#[path = "update/file.rs"]
+mod whole;
+
+/// 换下来的旧程序叫什么，卸载时一起删。
+#[cfg(windows)]
+pub use whole::REPLACED;
+
+/// 自己换不了自己，要用户去下载：放在不让改的文件夹里，或者从没装过，直接在下载文件夹里打开的。
+fn by_hand() -> bool {
+    static NOT_MOVABLE: LazyLock<bool> = LazyLock::new(|| !whole::movable());
+    *NOT_MOVABLE
+}
 const PAGE: &str = concat!(env!("CARGO_PKG_REPOSITORY"), "/releases/latest");
 
 /// 新版怎么样了。
 pub fn state() -> &'static str {
-    if BY_HAND { t!("update.out") } else { t!("update.ready") }
+    if by_hand() { t!("update.out") } else { t!("update.ready") }
 }
 
 /// 按钮上写什么。
 pub fn act() -> &'static str {
-    if BY_HAND { t!("update.download") } else { t!("update.switch") }
+    if by_hand() { t!("update.download") } else { t!("update.switch") }
 }
 
 /// 点了会怎样。
 pub fn hint() -> &'static str {
-    if BY_HAND { t!("update.hint_page") } else { t!("update.hint") }
+    if by_hand() { t!("update.hint_page") } else { t!("update.hint") }
 }
 
 /// 不点会怎样。
 pub fn otherwise() -> &'static str {
-    if BY_HAND { "" } else { t!("update.otherwise") }
+    if by_hand() { "" } else { t!("update.otherwise") }
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -141,19 +157,19 @@ pub fn watch(tell: impl Fn(News) + Send + 'static) {
         let mut wait = FIRST_LOOK;
         let mut ready: Option<Release> = None;
         loop {
-            let by_hand = match asked.recv_timeout(wait) {
+            let by_user = match asked.recv_timeout(wait) {
                 Ok(()) => true,
                 Err(RecvTimeoutError::Timeout) => false,
                 Err(RecvTimeoutError::Disconnected) => return,
             };
             wait = EVERY;
-            if by_hand {
+            if by_user {
                 tell(News::Checking);
             }
-            let got = look_for(feed, &key, &folder, ready.as_ref(), opens, &tell);
+            let got = look_for(feed, &key, &folder, ready.as_ref(), (!by_hand()).then_some(whole::opens), &tell);
             match got {
                 Ok(Some(release)) => {
-                    if by_hand || ready.as_ref() != Some(&release) {
+                    if by_user || ready.as_ref() != Some(&release) {
                         tell(News::Ready(release.clone()));
                     }
                     ready = Some(release);
@@ -164,7 +180,7 @@ pub fn watch(tell: impl Fn(News) + Send + 'static) {
                 Err(why) => {
                     log!("检查更新没成：{why}");
                     // 自己悄悄查的，没查成不打扰人。
-                    if by_hand {
+                    if by_user {
                         tell(News::Failed(why));
                     }
                 }
@@ -184,13 +200,13 @@ fn folder() -> Option<PathBuf> {
     Some(brand::spare_folder()?.join("update"))
 }
 
-/// 有比现在新的就下载好。下载过的不重下。
+/// 有比现在新的就下载好。下载过的不重下。`opens` 试新版打不打得开；没有它，就只说一声有新版。
 fn look_for(
     feed: &str,
     key: &[u8],
     folder: &Path,
     have: Option<&Release>,
-    opens: fn(&Path, &str) -> bool,
+    opens: Option<fn(&Path, &str) -> bool>,
     tell: &impl Fn(News),
 ) -> Result<Option<Release>, &'static str> {
     let mut sealed = Vec::new();
@@ -199,10 +215,8 @@ fn look_for(
     if !newer(&release) {
         return Ok(None);
     }
-    if BY_HAND {
-        return Ok(Some(release));
-    }
-    let file = folder.join(program(&release));
+    let Some(opens) = opens else { return Ok(Some(release)) };
+    let file = folder.join(download_name(&release));
     if have != Some(&release) || !file.is_file() {
         fs::create_dir_all(folder).map_err(|_| t!("update.no_room"))?;
         if !same(&file, &release) {
@@ -235,13 +249,13 @@ pub fn clear_up() {
     let _ = folder.parent().map(fs::remove_dir);
 }
 
-fn program(release: &Release) -> String {
-    format!("jupen-{}{SUFFIX}", release.version)
+fn download_name(release: &Release) -> String {
+    format!("jupen-{}{}", release.version, whole::KIND)
 }
 
 /// 这个文件夹是我们自己的，里面只该有备好的那一版。
 fn clear(folder: &Path, keep: Option<&Release>) {
-    let keep = keep.map(program);
+    let keep = keep.map(download_name);
     for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
         let ours = name.starts_with("jupen-");
@@ -389,25 +403,27 @@ fn unhex(text: &str) -> Option<Vec<u8>> {
 
 /// 换上备好的新版并启动它。返回 `true` 就该马上退出，让它接手。
 pub fn switch(release: &Release) -> Result<bool, &'static str> {
-    if BY_HAND {
+    if by_hand() {
         return Command::new("open").arg(PAGE).spawn().map(|_| false).map_err(|_| t!("update.no_page"));
     }
     let folder = folder().ok_or(t!("update.missing"))?;
-    let new = folder.join(program(release));
+    let new = folder.join(download_name(release));
     if !same(&new, release) {
         return Err(t!("update.touched"));
     }
-    let me = std::env::current_exe().map_err(|_| t!("update.lost"))?;
+    let me = whole::mine().ok_or(t!("update.lost"))?;
     put_in_place(&new, &me).map_err(|e| {
         log!("换不上：{e}");
         t!("update.readonly")
     })?;
     let _ = fs::write(folder.join(LANDING), mark(release));
-    let old = me.with_file_name(REPLACED);
+    let old = whole::replaced(&me);
+    let keys = Keys::hand_over(&whole::program(&me));
     match start_after_me(&me, &[]) {
         Ok(pid) => {
             // 自己马上要退出，让旧版的程序文件另起一个看着。
-            if let Err(e) = quietly(&old).args([STAND_BY, &pid.to_string()]).arg(&me).spawn() {
+            let watching = quietly(&whole::program(&old)).args([STAND_BY, &pid.to_string()]).arg(&me).stdin(Stdio::piped()).spawn();
+            if let Err(e) = watching.and_then(|mut watching| keys.send(watching.stdin.take())) {
                 log!("没人看着新版：{e}");
             }
             Ok(true)
@@ -416,8 +432,9 @@ pub fn switch(release: &Release) -> Result<bool, &'static str> {
             log!("新版没启动起来：{e}");
             let _ = fs::write(folder.join(BAD), mark(release));
             let _ = fs::remove_file(folder.join(LANDING));
-            let _ = fs::remove_file(&me);
+            let _ = whole::remove(&me);
             let _ = fs::rename(&old, &me);
+            keys.take_back();
             Err(t!("update.rolled_back"))
         }
     }
@@ -433,6 +450,7 @@ pub fn landed() {
 /// 看着新版起来。它还没站稳就没了，便把旧版换回去重新打开，这一版以后也不再下。
 pub fn stand_by(pid: &str, me: &Path) {
     let Some(folder) = folder() else { return };
+    let keys = Keys::received();
     let landing = folder.join(LANDING);
     let began = Instant::now();
     while began.elapsed() < LANDS_WITHIN {
@@ -443,6 +461,7 @@ pub fn stand_by(pid: &str, me: &Path) {
             // 退出的那一下可能正好在删记号，再看一眼。
             thread::sleep(Duration::from_millis(300));
             return if landing.exists() {
+                keys.take_back();
                 fall_back(&folder, me)
             };
         }
@@ -451,30 +470,29 @@ pub fn stand_by(pid: &str, me: &Path) {
 }
 
 fn fall_back(folder: &Path, me: &Path) {
-    let Ok(old) = std::env::current_exe() else { return };
+    let Some(old) = whole::mine() else { return };
     let bad = fs::read_to_string(folder.join(LANDING)).unwrap_or_default();
     log!("新版 {bad} 起不来，换回旧版");
     let _ = fs::write(folder.join(BAD), &bad);
     let _ = fs::remove_file(folder.join(LANDING));
     let _ = fs::remove_file(folder.join("ready.json"));
-    let broken = me.with_file_name(format!("jupen.new{SUFFIX}"));
+    let broken = whole::fresh(me);
     let back = patiently(|| fs::rename(me, &broken)).and_then(|()| patiently(|| fs::rename(&old, me)));
     if let Err(e) = back.and_then(|()| start_after_me(me, &[ROLLED_BACK]).map(drop)) {
         log!("没换回来：{e}");
     }
-    let _ = fs::remove_file(broken);
+    let _ = whole::remove(&broken);
 }
 
 /// 正在运行的程序不能覆盖，但能改名。中途哪一步没成，都还是原来那个。
 fn put_in_place(new: &Path, me: &Path) -> io::Result<()> {
-    let (fresh, old) = (me.with_file_name(format!("jupen.new{SUFFIX}")), me.with_file_name(REPLACED));
-    // 改名比复制快得多，杀毒软件也不用再扫一遍。不在一个盘上才复制。
-    patiently(|| fs::rename(new, &fresh)).or_else(|_| fs::copy(new, &fresh).map(drop))?;
-    let _ = fs::remove_file(&old);
+    let (fresh, old) = (whole::fresh(me), whole::replaced(me));
+    whole::unpack(new, &fresh)?;
+    let _ = whole::remove(&old);
     let swapped =
         patiently(|| fs::rename(me, &old)).and_then(|()| patiently(|| fs::rename(&fresh, me)).inspect_err(|_| drop(fs::rename(&old, me))));
     // 没换成就把新版放回去，下次不用重下。
-    swapped.inspect_err(|_| drop(fs::rename(&fresh, new)))
+    swapped.inspect_err(|_| whole::put_back(&fresh, new))
 }
 
 /// 杀毒软件会把刚写好、刚运行过的文件占住一小会儿，等它松手。
@@ -491,18 +509,14 @@ fn patiently(mut step: impl FnMut() -> io::Result<()>) -> io::Result<()> {
     step()
 }
 
-/// 打得开，而且真是说好的那一版。
-fn opens(program: &Path, version: &str) -> bool {
-    says(program, Duration::from_secs(60)).as_deref() == Some(version)
-}
-
 /// 让一个程序报上版本号。缺东西、被安全软件拦下，都报不出来。
-fn says(program: &Path, patience: Duration) -> Option<String> {
+fn says(program: &Path) -> Option<String> {
+    const PATIENCE: Duration = Duration::from_secs(60);
     let mut child =
         Command::new(program).arg("--version").stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
     let began = Instant::now();
     while child.try_wait().ok()?.is_none() {
-        if began.elapsed() > patience {
+        if began.elapsed() > PATIENCE {
             let _ = child.kill();
             return None;
         }
@@ -514,9 +528,9 @@ fn says(program: &Path, patience: Duration) -> Option<String> {
 }
 
 /// 启动另一个朱批，它会等我退出了再露面。
-pub fn start_after_me(program: &Path, more: &[&str]) -> io::Result<u32> {
+pub fn start_after_me(whole: &Path, more: &[&str]) -> io::Result<u32> {
     let me = std::process::id().to_string();
-    quietly(program).args(["--after", &me]).args(more).spawn().map(|child| child.id())
+    whole::start(whole, &[&["--after", &me], more].concat())
 }
 
 fn quietly(program: &Path) -> Command {
@@ -527,8 +541,8 @@ fn quietly(program: &Path) -> Command {
 
 /// 启动时先做的：上次备好了没换的，现在换；换完剩下的，删掉。返回 `true` 就该退出，新版已经接手。
 pub fn settle(just_switched: bool) -> bool {
-    if let Ok(me) = std::env::current_exe() {
-        let old = me.with_file_name(REPLACED);
+    if let Some(me) = whole::mine() {
+        let old = whole::replaced(&me);
         thread::spawn(move || {
             // 旧版的文件留到新版站稳；那时看着它的那个进程也刚退出。
             for _ in 0..200 {
@@ -536,7 +550,7 @@ pub fn settle(just_switched: bool) -> bool {
                     thread::sleep(Duration::from_millis(500));
                     continue;
                 }
-                match fs::remove_file(&old) {
+                match whole::remove(&old) {
                     Err(e) if e.kind() != io::ErrorKind::NotFound => thread::sleep(Duration::from_millis(500)),
                     _ => return,
                 }
@@ -549,7 +563,7 @@ pub fn settle(just_switched: bool) -> bool {
     // 刚换过的不再换，免得换来换去停不下来。
     let done = !just_switched && staged.as_ref().is_some_and(|release| switch(release).inspect_err(|why| log!("{why}")) == Ok(true));
     // 只是这次没换成，就留着：过一会儿核对一遍还能用，不用重下。
-    if !done && (just_switched || !staged.is_some_and(|release| same(&folder.join(program(&release)), &release))) {
+    if !done && (just_switched || !staged.is_some_and(|release| same(&folder.join(download_name(&release)), &release))) {
         let _ = fs::remove_file(folder.join("ready.json"));
         clear(&folder, None);
     }
@@ -596,12 +610,12 @@ mod tests {
         let mut sealed = Vec::new();
         get(feed).unwrap().read_to_end(&mut sealed).unwrap();
         let release = open_seal(&sealed, &key).unwrap().expect("没有给这种电脑的");
-        let file = folder.join(program(&release));
+        let file = folder.join(download_name(&release));
         let began = Instant::now();
         let got = download(feed, &release, &file, &|_| {});
-        println!("{} 下载用了 {} 毫秒，打得开：{}", release.version, began.elapsed().as_millis(), opens(&file, &release.version));
+        println!("{} 下载用了 {} 毫秒，打得开：{}", release.version, began.elapsed().as_millis(), whole::opens(&file, &release.version));
         let same = same(&file, &release);
-        assert_eq!(look_for(feed, &key, &folder, None, opens, &|_| {}).map(|new| new.is_some()), Ok(newer(&release)));
+        assert_eq!(look_for(feed, &key, &folder, None, Some(whole::opens), &|_| {}).map(|new| new.is_some()), Ok(newer(&release)));
         patiently(|| fs::remove_dir_all(&folder)).unwrap();
         assert!(got.is_ok() && same);
     }
@@ -664,7 +678,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg_attr(target_os = "macos", ignore = "Mac 上不自动下载")]
     fn a_new_version_is_fetched_checked_and_kept() {
         let (pair, folder) = (pair(), scratch("fetch"));
         let key = pair.public_key().as_ref();
@@ -673,51 +686,52 @@ mod tests {
         let feed = site(vec![("latest.json", sealed), ("9.0.0/a.exe", body.clone())], 3) + "latest.json";
         let steps = std::cell::RefCell::new(Vec::new());
         let tell = |news| steps.borrow_mut().push(news);
-        let release = look_for(&feed, key, &folder, None, |_, version| version == "9.0.0", &tell).unwrap().unwrap();
-        assert_eq!(fs::read(folder.join(program(&release))).unwrap(), body);
+        let release = look_for(&feed, key, &folder, None, Some(|_, version| version == "9.0.0"), &tell).unwrap().unwrap();
+        assert_eq!(fs::read(folder.join(download_name(&release))).unwrap(), body);
         assert!(folder.join("ready.json").is_file());
         assert_eq!(steps.borrow().last(), Some(&News::Getting("9.0.0".into(), 100)));
         steps.borrow_mut().clear();
-        assert_eq!(look_for(&feed, key, &folder, Some(&release), |_, _| false, &tell), Ok(Some(release)), "下过的不重下");
+        assert_eq!(look_for(&feed, key, &folder, Some(&release), Some(|_, _| false), &tell), Ok(Some(release)), "下过的不重下");
         assert!(steps.borrow().is_empty());
         fs::remove_dir_all(folder).unwrap();
     }
 
     #[test]
-    #[cfg_attr(target_os = "macos", ignore = "Mac 上不自动下载")]
     fn a_swapped_program_is_thrown_away() {
         let (pair, folder) = (pair(), scratch("swapped"));
         let key = pair.public_key().as_ref();
         let sealed = seal(&payload("9.0.0", "a.exe", b"good"), &pair);
         let feed = site(vec![("latest.json", sealed), ("a.exe", b"evil".to_vec())], 2) + "latest.json";
-        assert_eq!(look_for(&feed, key, &folder, None, |_, _| true, &|_| ()), Err("下载的和签名对不上，没有换"));
+        assert_eq!(look_for(&feed, key, &folder, None, Some(|_, _| true), &|_| ()), Err("下载的和签名对不上，没有换"));
         assert_eq!(fs::read_dir(&folder).unwrap().count(), 0, "假的一个字节都不留");
         fs::remove_dir_all(folder).unwrap();
     }
 
     #[test]
-    #[cfg_attr(target_os = "macos", ignore = "Mac 上不自动下载")]
     fn a_program_that_will_not_open_is_not_offered() {
         let (pair, folder) = (pair(), scratch("broken"));
         let sealed = seal(&payload("9.0.0", "a.exe", b"broken"), &pair);
         let feed = site(vec![("latest.json", sealed), ("a.exe", b"broken".to_vec())], 2) + "latest.json";
-        assert_eq!(look_for(&feed, pair.public_key().as_ref(), &folder, None, opens, &|_| ()), Err("新版在这台电脑上打不开，没有换"));
+        assert_eq!(
+            look_for(&feed, pair.public_key().as_ref(), &folder, None, Some(whole::opens), &|_| ()),
+            Err("新版在这台电脑上打不开，没有换")
+        );
         assert_eq!(fs::read_dir(&folder).unwrap().count(), 0);
         fs::remove_dir_all(folder).unwrap();
     }
 
     #[test]
-    #[cfg(target_os = "macos")]
-    fn a_mac_only_hears_about_it() {
+    fn one_that_cannot_replace_itself_only_hears_about_it() {
         let (pair, folder) = (pair(), scratch("hears"));
         let feed = site(vec![("latest.json", seal(&payload("9.0.0", "a.zip", b"new"), &pair))], 1) + "latest.json";
-        let release = look_for(&feed, pair.public_key().as_ref(), &folder, None, |_, _| panic!("没下载，不该去打开"), &|_| ());
+        let release = look_for(&feed, pair.public_key().as_ref(), &folder, None, None, &|_| ());
         assert_eq!(release.unwrap().unwrap().version, "9.0.0");
         assert_eq!(fs::read_dir(&folder).unwrap().count(), 0, "没有悄悄下载");
         fs::remove_dir_all(folder).unwrap();
     }
 
     #[test]
+    #[cfg(not(target_os = "macos"))]
     fn the_old_program_comes_back_when_the_new_one_cannot_move_in() {
         let folder = scratch("place");
         let (me, new) = (folder.join("jupen.exe"), folder.join("n.exe"));
@@ -726,7 +740,7 @@ mod tests {
         assert_eq!(fs::read(&me).unwrap(), b"old");
         fs::write(&new, "new").unwrap();
         put_in_place(&new, &me).unwrap();
-        assert_eq!((fs::read(&me).unwrap(), fs::read(folder.join(REPLACED)).unwrap()), (b"new".to_vec(), b"old".to_vec()));
+        assert_eq!((fs::read(&me).unwrap(), fs::read(whole::replaced(&me)).unwrap()), (b"new".to_vec(), b"old".to_vec()));
         fs::remove_dir_all(folder).unwrap();
     }
 

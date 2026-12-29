@@ -7,6 +7,8 @@ mod journal;
 #[cfg(windows)]
 mod jumplist;
 
+#[cfg(target_os = "macos")]
+mod allowed;
 mod brand;
 mod cli;
 mod combo;
@@ -15,6 +17,7 @@ mod ear;
 #[cfg(windows)]
 mod former;
 mod frame;
+mod guide;
 mod habits;
 mod hotkeys;
 #[cfg(windows)]
@@ -36,6 +39,7 @@ mod settings;
 mod setup;
 mod signin;
 mod slip;
+mod status;
 mod tray;
 mod update;
 mod vault;
@@ -86,6 +90,7 @@ fn app() {
     use slip::Slip;
     use tray::Pick;
     use update::News;
+    use update::keys::Keys;
     use wording::Wording;
 
     let began = Instant::now();
@@ -99,6 +104,11 @@ fn app() {
     if args == ["--build"] {
         println!("{}", brand::BUILD);
         return;
+    }
+    // 旧版要退下了，来把密钥接过去。
+    if args == [update::keys::TAKE_OVER] {
+        journal::start();
+        std::process::exit(if Keys::received().take_back() { 0 } else { 1 });
     }
     // 旧版退到一边看着：新版起不来就把自己换回去。
     if let [stand_by, pid, me] = args.as_slice()
@@ -292,7 +302,9 @@ fn app() {
         .release_gpu_when_closed();
         let asked = events.clone();
         app = app.on_open_args(move |settings, launch, _| {
-            if launch.args.iter().any(|arg| arg == WRITE) {
+            if launch.args.iter().any(|arg| arg == status::WORD) {
+                status::answer(settings);
+            } else if launch.args.iter().any(|arg| arg == WRITE) {
                 let _ = asked.send(Event::Write);
             } else if let Some(me) = &settings.me {
                 me.open();
@@ -373,6 +385,16 @@ fn app() {
             overlay("jupen-blank", KeyPolicy::OnDemand).macos_level(UNDER_CANDIDATES).on_key(view::key).on_created(ready),
             slip(true),
         );
+        // Mac 上授权时带路的那张，用到才建。别的系统上只为了截图。
+        if still || cfg!(target_os = "macos") {
+            let spec = OverlaySpec::new("guide", guide::SIZE, guide::view).options(OverlayOptions {
+                input: OverlayInput::None,
+                level: OverlayLevel::AboveOverlays,
+                keys: KeyPolicy::None,
+                ..OverlayOptions::default()
+            });
+            guide::ready(app.overlay(spec.scenes(GUIDE_SCENES), guide::Guide::new()));
+        }
         if still {
             return vec![
                 WindowSpec::from_app("main", app).into(),
@@ -522,12 +544,18 @@ pub(crate) fn ask_to_be_allowed(window: &rune::AppHandle<settings::Settings>) {
 
     static WAITING: AtomicBool = AtomicBool::new(false);
     if platform::allowed() {
+        #[cfg(target_os = "macos")]
+        allowed::note();
         return;
     }
     let missing = if platform::by_app() { t!("main.ask_apps") } else { t!("main.ask") };
     window.update(move |settings, _| settings.missing = Some(missing));
     window.open();
     let waiting = WAITING.swap(true, Ordering::Relaxed);
+    #[cfg(target_os = "macos")]
+    if !waiting {
+        allowed::renew();
+    }
     // 系统的弹窗出来一次就够了。27.3 起不弹窗，只是登记一下，点“+”时才找得到我们，所以每次都登记。
     if !waiting || platform::by_app() {
         platform::ask();
@@ -536,8 +564,13 @@ pub(crate) fn ask_to_be_allowed(window: &rune::AppHandle<settings::Settings>) {
         return;
     }
     while !platform::allowed() {
-        std::thread::sleep(Duration::from_secs(1));
+        // 正给某个软件带路的话，不去抢。
+        if guide::leading() || !guide::lead(guide::Ask::first(), platform::allowed) {
+            std::thread::sleep(Duration::from_secs(1));
+        }
     }
+    #[cfg(target_os = "macos")]
+    allowed::note();
     WAITING.store(false, Ordering::Relaxed);
     window.update(|settings, _| settings.missing = None);
 }
@@ -667,6 +700,13 @@ fn centered(s: &mut slip::Slip, then: impl FnOnce(&mut slip::Slip)) {
     then(s);
     (s.frame.grow_up, s.frame.height) = (false, 460.0);
 }
+
+const GUIDE_SCENES: &[(&str, fn(&mut guide::Guide))] = &[
+    ("switch", |s| s.ask = guide::Ask::Switch),
+    ("add", |s| s.ask = guide::Ask::Add),
+    ("more", |s| s.ask = guide::Ask::More("Google Chrome".into())),
+    ("allowed", |s| s.allowed = true),
+];
 
 const SLIP_SCENES: &[(&str, fn(&mut slip::Slip))] = &[
     // 居中的那张纸，GNOME 上是这样。

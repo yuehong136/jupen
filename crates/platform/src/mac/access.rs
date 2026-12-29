@@ -1,6 +1,7 @@
 //! 系统授权。没有它，什么也读不到，按键也发不出去。
 
 use std::ffi::CStr;
+use std::process::{Command, Stdio};
 use std::sync::LazyLock;
 
 use objc2_application_services::{AXIsProcessTrusted, AXIsProcessTrustedWithOptions, kAXTrustedCheckOptionPrompt};
@@ -77,6 +78,11 @@ fn check(about: &[(&CFString, &CFType)]) -> bool {
 /// 向系统要授权。27.3 以前会弹窗；27.3 起不弹，只是在点“+”以后能直接选到我们。
 pub fn ask() {
     check(&[(unsafe { kAXTrustedCheckOptionPrompt }, CFBoolean::new(true).as_ref())]);
+}
+
+/// 请系统忘掉给过我们的授权。只管这一个标识，别的软件不受影响。
+pub fn forget(id: &str) {
+    let _ = Command::new("/usr/bin/tccutil").args(["reset", "Accessibility", id]).stdout(Stdio::null()).stderr(Stdio::null()).status();
 }
 
 /// 只要这一个软件的授权。27.3 以前没有这回事，要的总是全部。

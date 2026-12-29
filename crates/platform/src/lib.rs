@@ -23,11 +23,11 @@ mod system;
 #[cfg(not(target_os = "macos"))]
 #[path = "deaf.rs"]
 pub mod hear;
-#[cfg(target_os = "macos")]
-pub use system::hear;
 pub use system::{
     allowed, allowed_here, allowed_in, ask, ask_for, by_app, clipboard, keys, leave, mic, passage, place, prepare, selection, state, target,
 };
+#[cfg(target_os = "macos")]
+pub use system::{app, forget_access, hear, system_settings};
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};

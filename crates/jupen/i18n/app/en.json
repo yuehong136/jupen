@@ -405,5 +405,17 @@
   "first.place_windows": "No permissions needed. The nib icon starts out hidden under ^ in the taskbar. Drag it out to keep it in sight.",
   "first.place_mac": "The nib icon is in the menu bar at the top. Settings and pause are there.",
   "first.place_linux": "The first time, your desktop asks twice: once for the shortcut, once for typing into apps. Allow both and it won’t ask again.",
-  "tray.write": "Write something"
+  "tray.write": "Write something",
+  "guide.title": "Let Jupen read what you select",
+  "guide.switch": "Turn on Jupen in the list",
+  "guide.confirm": "Confirm with your password or Touch ID",
+  "guide.plus": "Click + under the list",
+  "guide.pick": "Pick Jupen",
+  "guide.choose": "Click Choose Apps and pick the apps you write in",
+  "guide.always": "Set each one to At Any Time",
+  "guide.info": "Click ⓘ next to Jupen",
+  "guide.add": "Add {{app}} and set it to At Any Time",
+  "guide.done": "Click Done",
+  "guide.after": "Once it’s allowed, this note puts itself away.",
+  "guide.back": "Go back to your app, select some Chinese, and press {{key}}."
 }

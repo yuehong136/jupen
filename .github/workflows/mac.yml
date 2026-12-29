@@ -4,6 +4,11 @@ name: Look on a Mac
 # and attaches screenshots to the run. Most of us work on Windows and cannot see either from there.
 on:
   workflow_dispatch:
+    inputs:
+      part:
+        description: Which part to run
+        type: choice
+        options: [all, look, type, hear, update]
 
 permissions:
   contents: read
@@ -25,15 +30,25 @@ jobs:
         run: rustup toolchain install stable --profile minimal
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
       - name: Build
+        if: inputs.part != 'update'
         run: cargo build --locked -p jupen --features snap
       - name: Look
+        if: contains('all look', inputs.part)
         run: sh scripts/look-mac.sh
       - name: Type Pinyin into the slip
-        if: always()
+        if: always() && contains('all type', inputs.part)
         run: sh scripts/type-mac.sh target/debug/jupen look/type
       - name: Take dictation
-        if: always()
+        if: always() && contains('all hear', inputs.part)
         run: sh scripts/hear-mac.sh target/debug/jupen look/hear
+      - name: Update it, and see that access and keys survive
+        if: always() && contains('all update', inputs.part)
+        run: |
+          name=apple-codesign-0.29.0-aarch64-apple-darwin
+          curl -fsSLO "https://github.com/indygreg/apple-platform-rs/releases/download/apple-codesign%2F0.29.0/$name.tar.gz"
+          echo "d1a532150adaf90048260d76359261aa716abafc45c53c5dc18845029184334a  $name.tar.gz" | shasum -a 256 -c
+          tar xf "$name.tar.gz"
+          RCODESIGN="$PWD/$name/rcodesign" node scripts/update-mac.mjs look/update
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

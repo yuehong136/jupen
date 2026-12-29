@@ -63,6 +63,8 @@ rune = { git = "https://github.com/anomalyco/rune", rev = "591bc516d500b169855c1
 [target.'cfg(target_os = "macos")'.dependencies]
 # 直接用 Metal，不绕 wgpu。
 rune = { git = "https://github.com/anomalyco/rune", rev = "591bc516d500b169855c176a50eab40f38c11dec", default-features = false, features = ["metal-backend"] }
+# 换新版时，把钥匙串里的密钥交给新版。
+security-framework = "3.7"
 
 [dev-dependencies]
 rune = { git = "https://github.com/anomalyco/rune", rev = "591bc516d500b169855c176a50eab40f38c11dec", default-features = false, features = ["headless"] }

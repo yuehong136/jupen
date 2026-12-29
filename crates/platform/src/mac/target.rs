@@ -4,6 +4,11 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use objc2_app_kit::{NSApplicationActivationOptions, NSRunningApplication, NSWorkspace};
+use objc2_core_foundation::{CFArray, CFDictionary, CFNumber, CFRetained, CFString, CFType, CGRect};
+use objc2_core_graphics::{
+    CGRectMakeWithDictionaryRepresentation, CGWindowListCopyWindowInfo, CGWindowListOption, kCGWindowBounds, kCGWindowLayer,
+    kCGWindowOwnerPID,
+};
 
 use crate::system::ax::{self, Element};
 
@@ -137,6 +142,31 @@ const SHELLS: &[&str] = &["com.apple.finder", "com.apple.dock", "com.apple.login
 pub fn front_pid() -> Option<u32> {
     let app = NSWorkspace::sharedWorkspace().frontmostApplication()?;
     u32::try_from(app.processIdentifier()).ok()
+}
+
+/// 这个软件在最前面的话，它最大的那扇窗在哪。只问位置，不用授权。
+pub fn front_window(id: &str) -> Option<[f64; 4]> {
+    let pid = front_pid().filter(|pid| app_name(*pid) == id)?;
+    let on_screen = CGWindowListOption::OptionOnScreenOnly | CGWindowListOption::ExcludeDesktopElements;
+    let list = CGWindowListCopyWindowInfo(on_screen, 0)?;
+    // SAFETY: 系统给的就是一串字典，键都是字符串。
+    let list = unsafe { CFRetained::cast_unchecked::<CFArray<CFDictionary<CFString, CFType>>>(list) };
+    let number = |one: &CFDictionary<CFString, CFType>, key: &CFString| one.get(key)?.downcast::<CFNumber>().ok()?.as_i64();
+    list.iter()
+        // SAFETY: 这几个键在系统里一直在，不会变。
+        .filter(|one| unsafe { number(one, kCGWindowOwnerPID) == Some(i64::from(pid)) && number(one, kCGWindowLayer) == Some(0) })
+        .filter_map(|one| {
+            let bounds = one.get(unsafe { kCGWindowBounds })?.downcast::<CFDictionary>().ok()?;
+            let mut rect = CGRect::default();
+            // SAFETY: `rect` 在这一行里一直有效。
+            unsafe { CGRectMakeWithDictionaryRepresentation(Some(&bounds), &mut rect) }.then_some([
+                rect.origin.x,
+                rect.origin.y,
+                rect.size.width,
+                rect.size.height,
+            ])
+        })
+        .max_by(|a, b| (a[2] * a[3]).total_cmp(&(b[2] * b[3])))
 }
 
 pub fn running(pid: u32) -> Option<objc2::rc::Retained<NSRunningApplication>> {

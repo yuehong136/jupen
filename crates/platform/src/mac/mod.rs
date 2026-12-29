@@ -4,6 +4,7 @@
 //! 粘贴和剪贴板的做法参考了 Hex（MIT，见 THIRD_PARTY_NOTICES.md）。
 
 mod access;
+pub mod app;
 mod ax;
 pub mod clipboard;
 pub mod hear;
@@ -32,6 +33,18 @@ pub fn leave() {}
 /// 请系统弹窗问用户让不让。
 pub fn ask() {
     access::ask();
+}
+
+/// 忘掉系统记着的旧授权。
+///
+/// 授权认的是签名。签名变了，名单里还列着我们、开关也开着，却不管用，用户得先移除再加一次。先替他清掉。
+pub fn forget_access(id: &str) {
+    access::forget(id);
+}
+
+/// 系统设置的窗口在屏幕上的哪里：左、上、宽、高。它不在最前面时返回 `None`。
+pub fn system_settings() -> Option<[f64; 4]> {
+    target::front_window("com.apple.systempreferences")
 }
 
 /// 授权可以只给几个软件。

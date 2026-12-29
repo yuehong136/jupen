@@ -237,6 +237,11 @@ impl Settings {
         }
     }
 
+    /// 接好 AI 了。
+    pub fn has_pen(&self) -> bool {
+        self.pen.is_some()
+    }
+
     /// 启动时从系统里读到的密钥。
     pub fn found(&mut self, pen: Option<Arc<Pen>>) {
         self.pen = pen;

@@ -13,7 +13,7 @@ use crate::service;
 use crate::setup::{self, Setup};
 use crate::slip::{Guess, Step, Task};
 use crate::wording::{self, Wording};
-use crate::{brand, vault};
+use crate::{brand, status, vault};
 
 const HELP: &str = "\
 Write what you mean in Chinese; get English that says it.
@@ -22,6 +22,7 @@ Usage:
   jupen write [--to WHO] [--re TEXT] [--note TEXT] [--json] [--] [CHINESE]
   jupen read [--json] [--] [MESSAGE]
   jupen habits [--json]
+  jupen status [--json]
   jupen                      start the app (tray icon, global hotkey)
 
 Text comes from the argument, or from stdin when it is missing or `-`.
@@ -34,6 +35,7 @@ Text comes from the argument, or from stdin when it is missing or `-`.
   read     A message in another language, explained in Chinese, with what is
            only implied.
   habits   Your fixed terms, ways of saying things, and people. Offline.
+  status   Whether the app is open and ready, and what is left to set up. Offline.
 
 Options:
   --json           one JSON object on stdout, nothing else
@@ -79,7 +81,7 @@ pub fn run_if_asked() -> Option<ExitCode> {
 
 fn parse(args: &[String]) -> Result<Asked, String> {
     let mut asked = Asked { word: args[0].clone(), ..Asked::default() };
-    if !["write", "read", "habits"].contains(&asked.word.as_str()) {
+    if !["write", "read", "habits", status::WORD].contains(&asked.word.as_str()) {
         return Err(format!("unknown command `{}`; try `jupen --help`", asked.word));
     }
     let (mut words, mut rest) = (Vec::new(), args[1..].iter());
@@ -98,8 +100,8 @@ fn parse(args: &[String]) -> Result<Asked, String> {
             _ => words.push(arg.clone()),
         }
     }
-    if asked.word == "habits" && !words.is_empty() {
-        return Err("`habits` takes no text".into());
+    if ["habits", status::WORD].contains(&asked.word.as_str()) && !words.is_empty() {
+        return Err(format!("`{}` takes no text", asked.word));
     }
     asked.text = Some(words.join(" ")).filter(|text| !text.is_empty() && text != "-");
     Ok(asked)
@@ -111,6 +113,15 @@ const GARBLED: &str = "the text arrived as question marks, so the shell is not s
     In Windows PowerShell 5.1, run `$OutputEncoding = [Text.Encoding]::UTF8` first, or pass the text as an argument";
 
 fn run(asked: Asked) -> Result<ExitCode, Failure> {
+    if asked.word == status::WORD {
+        let now = status::ask();
+        if asked.json {
+            println!("{now:#}")
+        } else {
+            print!("{}", status::spoken(&now))
+        }
+        return Ok(ExitCode::SUCCESS);
+    }
     let habits = Habits::load(true);
     if asked.word == "habits" {
         let found = ours(&habits);

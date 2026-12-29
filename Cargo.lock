@@ -570,6 +570,7 @@ dependencies = [
  "rune-update",
  "rustls",
  "rustls-platform-verifier",
+ "security-framework",
  "serde_json",
  "tungstenite",
  "ureq",

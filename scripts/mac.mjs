@@ -4,16 +4,16 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { ROOT, VERSION, run } from './build.mjs'
 
-const info = build => `<?xml version="1.0" encoding="UTF-8"?>
+const info = ({ build, id = 'app.jupen', name = 'Jupen 朱批', version = VERSION }) => `<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0"><dict>
-  <key>CFBundleIdentifier</key><string>app.jupen</string>
+  <key>CFBundleIdentifier</key><string>${id}</string>
   <key>CFBundleName</key><string>Jupen</string>
-  <key>CFBundleDisplayName</key><string>Jupen 朱批</string>
+  <key>CFBundleDisplayName</key><string>${name}</string>
   <key>CFBundleExecutable</key><string>jupen</string>
   <key>CFBundleIconFile</key><string>jupen</string>
   <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>${VERSION}</string>
+  <key>CFBundleShortVersionString</key><string>${version}</string>
   <key>CFBundleVersion</key><string>${build}</string>
   <key>CFBundleDevelopmentRegion</key><string>zh_CN</string>
   <key>LSMinimumSystemVersion</key><string>15.0</string>
@@ -30,13 +30,13 @@ const info = build => `<?xml version="1.0" encoding="UTF-8"?>
 </dict></plist>
 `
 
-/** 没有苹果的开发者证书时，签名只写“-”：能运行，但系统认不出是谁做的。 */
-export function bundle({ program, build }, zip, identity = process.env.JUPEN_APPLE_IDENTITY || '-') {
+/** 没有苹果的开发者证书时，签名只写“-”：能运行，但每一版在系统眼里都是另一个软件。发布前再用 sign.mjs 签上固定的名字。 */
+export function bundle({ program, ...about }, zip, identity = process.env.JUPEN_APPLE_IDENTITY || '-') {
   const tmp = mkdtempSync(join(tmpdir(), 'jupen-app-')), app = join(tmp, 'Jupen.app'), inside = join(app, 'Contents')
   try {
     mkdirSync(join(inside, 'MacOS'), { recursive: true })
     mkdirSync(join(inside, 'Resources'))
-    writeFileSync(join(inside, 'Info.plist'), info(build))
+    writeFileSync(join(inside, 'Info.plist'), info(about))
     copyFileSync(program, join(inside, 'MacOS', 'jupen'))
     const icons = join(tmp, 'jupen.iconset')
     mkdirSync(icons)
