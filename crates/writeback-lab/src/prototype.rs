@@ -216,7 +216,12 @@ impl Walk {
         }
         let seen = watch.join().ok().flatten();
         if std::env::var_os("LAB_TIMES").is_some() {
-            println!("  外面看到 {} 毫秒，原型自己记 {}", seen.map_or(-1, |seen| seen.as_millis() as i64), line.trim());
+            println!(
+                "  外面看到 {} 毫秒，回报到这里 {} 毫秒，原型自己记 {}",
+                seen.map_or(-1, |seen| seen.as_millis() as i64),
+                took.as_millis(),
+                line.trim()
+            );
         }
         Ok(seen.unwrap_or(took))
     }
@@ -862,8 +867,8 @@ pub fn walk(path: &str, kind: &str, part: Option<&str>, rounds: usize, lead: Dur
         walk.write("等不及，再按一次，用初稿", DRAFT, |walk| {
             thread::sleep(Duration::from_millis(300));
             walk.tap(VK_RETURN)?;
-            // 要赶在定稿之前。“露面”报得晚，留足余量。
-            thread::sleep(Duration::from_millis(800));
+            // 要在初稿写完以后、定稿之前：按下 Alt E 后的 1.3 到 2.5 秒。“露面”有时 0.06 秒就报，有时要 0.7 秒。
+            thread::sleep(Duration::from_millis(1200));
             walk.tap(VK_RETURN)
         })?;
     }
