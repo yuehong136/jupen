@@ -310,7 +310,6 @@ fn app() {
         .titlebar(Titlebar::new(settings::TITLEBAR))
         .centered()
         .keep_running()
-        .on_close(|settings, _| settings.on_screen.set(false))
         // 纸条开着时要接住 Enter、Esc 和数字键，一收起就放开。
         .allow_unmodified_shortcuts()
         .release_gpu_when_closed();

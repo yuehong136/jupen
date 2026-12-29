@@ -298,7 +298,7 @@ impl Desk {
                         (self.used.is_some_and(|at| at.elapsed() < update::LAST_MATTERS), "刚写过，英文可能还要找回来"),
                     ];
                     let holds = all.into_iter().find_map(|(holds, why)| holds.then_some(why));
-                    self.settings.update(move |settings, _| settings.switch_unseen(holds));
+                    self.settings.update_if(move |settings, _| settings.switch_unseen(holds));
                 }
                 // 上一次留下的，不管了。
                 _ => {}

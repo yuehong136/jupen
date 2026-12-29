@@ -2,7 +2,6 @@
 //!
 //! 墨线是用户的选择，朱线是 AI 的猜测，两种线不混用。
 
-use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -167,8 +166,6 @@ pub struct Settings {
     switching: bool,
     /// 刚换上的这一版，用户还没看过改了什么。
     pub arrived: Option<Arrived>,
-    /// 窗口开着，哪怕被别的窗口盖住了。画过一次就是开了，关掉时改回来。
-    pub on_screen: Cell<bool>,
     /// 新版备好了却没换，上次是因为什么。
     held: Option<&'static str>,
     /// 纸条上没写进去的那句话，和纸条共用。
@@ -230,7 +227,6 @@ impl Settings {
             news: News::default(),
             switching: false,
             arrived: None,
-            on_screen: Cell::new(false),
             held: None,
             kept: Kept::default(),
             notice: None,
@@ -404,10 +400,10 @@ impl Settings {
         self.renew(&["--open"]);
     }
 
-    /// 趁用户不在换上。`desk` 是纸条那头还有什么没了结。为什么没换记在日志里，免得一直不换也没人知道。
-    pub fn switch_unseen(&mut self, desk: Option<&'static str>) {
+    /// 趁用户不在换上，回答换没换。`desk` 是纸条那头还有什么没了结。为什么没换记在日志里，免得一直不换也没人知道。
+    pub fn switch_unseen(&mut self, desk: Option<&'static str>) -> bool {
         if update::by_hand() || !matches!(self.news, News::Ready(_)) {
-            return;
+            return false;
         }
         let holds = desk.or_else(|| self.holds());
         if let Some(why) = holds.filter(|_| holds != self.held) {
@@ -417,13 +413,15 @@ impl Settings {
         if holds.is_none() {
             self.renew(&[update::UNSEEN]);
         }
+        holds.is_none()
     }
 
     /// 这时换新版会打断或弄丢什么。
     fn holds(&self) -> Option<&'static str> {
         let settled = matches!(self.link, Link::Good | Link::Typing { .. });
         let all = [
-            (self.on_screen.get(), "设置窗口开着"),
+            // 最小化、被别的窗口盖住，都还是开着。
+            (self.me.as_ref().is_some_and(|me| me.is_visible()), "设置窗口开着"),
             (self.relocating, "正在搬家"),
             (self.proving || !settled, "密钥还没弄好"),
             (!self.kept.borrow().is_empty(), "有话没写进去"),
@@ -527,7 +525,6 @@ pub fn key(s: &mut Settings, event: &KeyEvent, tx: &mut Tx) -> bool {
 }
 
 pub fn view(s: &Settings, cx: &mut Cx<Settings>) -> El {
-    s.on_screen.set(true);
     let ink = ink_of(cx);
     // Rune 照 Mac 的习惯，只有空格能按下选中的按钮。Windows 上 Enter 也要行。
     cx.press_on_return();
