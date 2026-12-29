@@ -28,7 +28,7 @@ use crate::pen::{Lesson, Pen, Trouble};
 use crate::settings::{Change, Link, Settings};
 use crate::setup::{self, Setup};
 use crate::slip::{Aside, Press, Slip, Step, Task, Todo, Voice, has_chinese, is_foreign};
-use crate::tray;
+use crate::{tray, update};
 
 /// 写入后头这么久多按的 Enter 会被拦下，免得把刚写好的话发出去。
 const GUARD: Duration = Duration::from_millis(400);
@@ -39,6 +39,8 @@ const TAP: Duration = Duration::from_millis(320);
 /// 写完以后，墨条留多久。
 const GOOD_NEWS: Duration = Duration::from_millis(2600);
 const BAD_NEWS: Duration = Duration::from_secs(10);
+/// 新版改了什么，看完一句话的工夫。
+const NEWS: Duration = Duration::from_secs(5);
 /// 一次最多说这么久。万一没收到“松开”，也不会一直录下去。
 const LONGEST: Duration = Duration::from_secs(300);
 /// 一次最多写这么多字。再长，英文写不完就会断。
@@ -67,6 +69,8 @@ pub enum Event {
     Change(Change),
     /// 托盘里点了“暂停”。
     Pause,
+    /// 新版备好了，用户又走开了。
+    Away,
     /// 边打边译：用户停手了，或者又动了。
     Live(Act),
     /// 托盘里点了“在某某里边打边译”。
@@ -89,6 +93,8 @@ pub struct Open {
     blank: bool,
     /// 已经写完，只剩墨条。
     told: bool,
+    /// 英文写进去了。
+    wrote: bool,
     /// 纸上是对方的话，没有东西要写回去。
     reading: bool,
     /// 看着对方的话直接说了怎么回：选中的是对方的话，不能盖掉。
@@ -158,6 +164,10 @@ pub struct Desk {
     pub asked: bool,
     /// 上一句英文，不小心关掉了还找得回来。只在内存里，退出就没了。
     pub last: String,
+    /// 上一次收起纸条的时候。
+    pub used: Option<Instant>,
+    /// 刚换上的新版改了什么。等用户写成一句，顺口说一声。
+    pub news: Option<String>,
 }
 
 impl Desk {
@@ -229,7 +239,16 @@ impl Desk {
                     }
                 }
                 Event::Heard(Heard::Bound { wanted, got }) => self.bound(wanted, got),
-                Event::Fade(turn) if turn == now => self.close(),
+                Event::Fade(turn) if turn == now => {
+                    let wrote = self.open.as_ref().is_some_and(|open| open.wrote);
+                    match self.news.take_if(|_| wrote) {
+                        Some(news) => {
+                            self.over.update(move |slip, _| slip.tell(news, true));
+                            self.fade(NEWS);
+                        }
+                        None => self.close(),
+                    }
+                }
                 Event::Change(Change::Pen(pen)) => {
                     self.pen = pen;
                     self.warm_up();
@@ -270,6 +289,15 @@ impl Desk {
                     self.keys.pause(self.paused);
                     self.watcher.pause(self.paused);
                     tray::pause(self.paused);
+                }
+                // 手头没有东西，趁这时换上新版。
+                Event::Away
+                    if self.open.is_none()
+                        && self.talk.is_none()
+                        && self.owed.is_none()
+                        && self.used.is_none_or(|at| at.elapsed() >= update::LAST_MATTERS) =>
+                {
+                    self.settings.update(|settings, _| settings.switch_unseen());
                 }
                 // 上一次留下的，不管了。
                 _ => {}
@@ -396,6 +424,7 @@ impl Desk {
             anchor,
             blank: false,
             told: false,
+            wrote: false,
             reading: false,
             reply: false,
             theirs: None,
@@ -517,6 +546,7 @@ impl Desk {
             anchor,
             blank,
             told: refusal.is_some(),
+            wrote: false,
             reading,
             reply: to_clipboard,
             theirs,
@@ -981,7 +1011,7 @@ impl Desk {
             return self.close();
         }
         open.blank = false;
-        open.told = true;
+        (open.told, open.wrote) = (true, good);
         show(&self.over, open.anchor, false, move |slip| slip.tell(message, good));
 
         self.fade(if good { GOOD_NEWS } else { BAD_NEWS });
@@ -1028,6 +1058,7 @@ impl Desk {
     fn close(&mut self) {
         self.talk = None;
         if let Some(open) = self.open.take() {
+            self.used = Some(Instant::now());
             self.turn.fetch_add(1, Ordering::SeqCst);
             self.job.fetch_add(1, Ordering::SeqCst);
             self.keys.hold(Hold::Nothing);
@@ -1096,7 +1127,7 @@ fn note(event: &Event, now: u64) {
         }
         Event::Write | Event::Summon => println!("  · {ms} 从系统菜单里点的"),
         Event::Live(act) => println!("  · {ms} 边打边译 {:?}", std::mem::discriminant(act)),
-        Event::Change(_) | Event::Pause | Event::ToggleLive | Event::Last | Event::Digits(..) => {}
+        Event::Change(_) | Event::Pause | Event::Away | Event::ToggleLive | Event::Last | Event::Digits(..) => {}
     }
 }
 

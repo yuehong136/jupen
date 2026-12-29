@@ -37,6 +37,8 @@ const start = (path, args = [], more = {}) => {
   spawn(path, args, { stdio: ['ignore', out, out], env: { ...process.env, ...more } })
   closeSync(out)
 }
+const shown = () => execFileSync('pwsh', ['-NoProfile', '-Command', `@(Get-Process jupen -ErrorAction Ignore | Where-Object { $_.Path -eq '${program}' -and $_.MainWindowTitle }).Count; exit 0`], { encoding: 'utf8' }).trim() !== '0'
+const closeWindow = () => execFileSync('pwsh', ['-NoProfile', '-Command', `Get-Process jupen -ErrorAction Ignore | Where-Object Path -eq '${program}' | ForEach-Object { [void]$_.CloseMainWindow() }; exit 0`])
 const stop = () => execFileSync('pwsh', ['-NoProfile', '-Command', `Get-Process jupen -ErrorAction Ignore | Where-Object Path -eq '${program}' | Stop-Process -Force; exit 0`])
 
 if (existsSync(home)) throw new Error(`${home} 已经在了，先看看是谁的`)
@@ -196,16 +198,19 @@ try {
   say(!existsSync(join(update, 'ready.json')), '崩过的那一版不再下')
   if (existsSync(bad)) rmSync(bad)
 
-  // 版本号变了的新版，登记里的也要跟着变。
+  // 没人碰电脑时自己换上。没有密钥，一启动就开着设置窗口：开着不换，关掉了才换，换完也不弹出来。
   offer(next, third)
   stop()
   await sleep(500)
-  start(program)
+  start(program, [], { JUPEN_AWAY: '1' })
   const ready = await until(40, () => existsSync(join(update, 'ready.json')))
-  stop()
-  await sleep(500)
-  start(program)
-  say(ready && await switched() && which(program) === next && await until(10, () => registered() === '0.1.1'), '版本号变了的新版也换上了，登记的版本号跟着变')
+  await sleep(6000)
+  say(ready && which(program) === reissued && shown(), '设置窗口开着，不趁人不在换')
+  closeWindow()
+  began = Date.now()
+  say(await switched() && which(program) === next && await until(10, () => registered() === '0.1.1'), `关掉以后自己换上了（${Date.now() - began} 毫秒，要先等电脑两秒没人动），登记的版本号跟着变`)
+  await sleep(3000)
+  say(running() && !shown(), '换完还开着，没有弹出窗口')
 
   }
 

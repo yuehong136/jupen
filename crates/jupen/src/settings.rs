@@ -2,6 +2,7 @@
 //!
 //! 墨线是用户的选择，朱线是 AI 的猜测，两种线不混用。
 
+use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -21,11 +22,11 @@ use crate::pen::{self, Pen, Trouble};
 use crate::reader::Reader;
 use crate::service::{OPENAI, Service};
 use crate::setup::{AUDIENCES, Choice, LANGUAGES, Setup};
-use crate::slip::{Phase, Press, Slip, Step, Task};
-use crate::update::{self, News, Release};
+use crate::slip::{Kept, Phase, Press, Slip, Step, Task};
+use crate::update::{self, Arrived, News, Release};
 use crate::view::{Ink, KEYCAP, NIB, SMALL, ink_of, written};
 use crate::wording::Wording;
-use crate::{brand, install, logo, vault};
+use crate::{brand, install, logo, tray, vault};
 
 pub mod first;
 mod key;
@@ -164,6 +165,12 @@ pub struct Settings {
     pub news: News,
     /// 正在换上，马上就重新打开。
     switching: bool,
+    /// 刚换上的这一版，用户还没看过改了什么。
+    pub arrived: Option<Arrived>,
+    /// 窗口开着，哪怕被别的窗口盖住了。画过一次就是开了，关掉时改回来。
+    pub on_screen: Cell<bool>,
+    /// 纸条上没写进去的那句话，和纸条共用。
+    pub kept: Kept,
     /// 要用户知道的一件事，比如快捷键被占用了。
     pub notice: Option<String>,
     /// Mac 上还差的那一步。办好以前一直说着，别的提示来了也不盖掉它。
@@ -220,6 +227,9 @@ impl Settings {
             nearby: Vec::new(),
             news: News::default(),
             switching: false,
+            arrived: None,
+            on_screen: Cell::new(false),
+            kept: Kept::default(),
             notice: None,
             missing: None,
             recording: None,
@@ -388,10 +398,40 @@ impl Settings {
 
     /// 换上备好的新版：核对、改名、启动它，然后自己退出。
     pub fn switch_over(&mut self) {
+        self.renew(&["--open"]);
+    }
+
+    /// 趁用户不在换上。窗口开着、有话没写进去、密钥正在验或没存下来、正在搬家，就等下次。
+    pub fn switch_unseen(&mut self) {
+        let settled = matches!(self.link, Link::Good | Link::Typing { .. });
+        let busy = self.on_screen.get() || self.relocating || self.proving || !self.kept.borrow().is_empty();
+        if settled && !busy && !update::by_hand() {
+            self.renew(&[update::UNSEEN]);
+        }
+    }
+
+    /// 看过了，上一版可以删了。
+    fn got_it(&mut self) {
+        self.arrived = None;
+        thread::spawn(update::seen);
+    }
+
+    fn go_back(&mut self) {
+        let Some(me) = self.me.clone().filter(|_| !self.switching) else { return };
+        self.switching = true;
+        thread::spawn(move || match update::go_back() {
+            Ok(()) => me.quit(),
+            Err(why) => drop(me.update(move |s, _| (s.switching, s.arrived, s.notice) = (false, None, Some(why.into())))),
+        });
+    }
+
+    fn renew(&mut self, more: &'static [&'static str]) {
         let News::Ready(release) = self.news.clone() else { return };
         let Some(me) = self.me.clone().filter(|_| !self.switching) else { return };
         self.switching = true;
-        thread::spawn(move || match update::switch(&release) {
+        let paused = tray::paused().then_some(update::PAUSED);
+        let more: Vec<&str> = more.iter().copied().chain(paused).collect();
+        thread::spawn(move || match update::switch(&release, &more) {
             Ok(true) => me.quit(),
             Ok(false) => {
                 me.update(|s, _| s.switching = false);
@@ -466,6 +506,7 @@ pub fn key(s: &mut Settings, event: &KeyEvent, tx: &mut Tx) -> bool {
 }
 
 pub fn view(s: &Settings, cx: &mut Cx<Settings>) -> El {
+    s.on_screen.set(true);
     let ink = ink_of(cx);
     // Rune 照 Mac 的习惯，只有空格能按下选中的按钮。Windows 上 Enter 也要行。
     cx.press_on_return();
@@ -488,6 +529,7 @@ pub fn view(s: &Settings, cx: &mut Cx<Settings>) -> El {
             .pb(20.0)
             .gap(22.0)
             .children(if let News::Ready(release) = &s.news { Some(fresh(release, s.switching, &ink)) } else { None })
+            .children(s.arrived.as_ref().map(|arrived| just_in(arrived, s.switching, &ink)))
             .child(sentence(s, &ink))
             .child(sheet(s, &ink))
             .child(terms(s, &ink))
@@ -663,22 +705,49 @@ fn missing(s: &Settings, ink: &Ink) -> Option<El> {
 
 /// 新版备好了：改了什么，点一下换上。
 fn fresh(release: &Release, switching: bool, ink: &Ink) -> El {
-    let words = if release.notes.is_empty() { t!("settings.small_fixes").into() } else { release.notes.join(t!("stop")) };
     let action = if switching {
-        text(t!("update.switching")).font(FINE).color(ink.mute).role("status").px(14.0)
+        waiting(t!("update.switching"), ink)
     } else {
         pill("switch", update::act(), ink).on_press(|s: &mut Settings| s.switch_over())
     };
-    card("fresh", ink)
-        .role("status")
-        .child(
-            col()
-                .grow(1.0)
-                .min_w(0.0)
-                .child(text(t!("update.fresh", version = release.name(), state = update::state())).font(SMALL).color(ink.text))
-                .child(text(words).font(FINE).color(ink.mute).wrap().max_lines(3)),
-        )
-        .child(action)
+    let title = t!("update.fresh", version = release.name(), state = update::state());
+    card("fresh", ink).role("status").child(changes(title, &release.notes, ink)).child(action)
+}
+
+/// 刚换上的：改了什么。不喜欢就换回去。
+fn just_in(arrived: &Arrived, switching: bool, ink: &Ink) -> El {
+    let card = card("arrived", ink).role("status").child(changes(t!("update.arrived", version = arrived.name), &arrived.notes, ink));
+    if switching {
+        return card.child(waiting(t!("update.going_back"), ink));
+    }
+    card.child(small("go-back", t!("update.go_back"), ink).on_press(|s: &mut Settings| s.go_back()))
+        .child(pill("got-it", t!("update.ok"), ink).on_press(|s: &mut Settings| s.got_it()))
+}
+
+fn waiting(words: &'static str, ink: &Ink) -> El {
+    text(words).font(FINE).color(ink.mute).role("status").px(14.0)
+}
+
+fn changes(title: String, notes: &[String], ink: &Ink) -> El {
+    let words = if notes.is_empty() { t!("settings.small_fixes").into() } else { notes.join(t!("stop")) };
+    col()
+        .grow(1.0)
+        .min_w(0.0)
+        .child(text(title).font(SMALL).color(ink.text))
+        .child(text(words).font(FINE).color(ink.mute).wrap().max_lines(3))
+}
+
+fn small(key: &'static str, label: &'static str, ink: &Ink) -> El {
+    el().key(key)
+        .hit()
+        .role("button")
+        .focusable(true)
+        .focus_ring(2.0, 0.0, ink.text)
+        .shrink_by(0.0)
+        .px(6.0)
+        .radius(8.0)
+        .hover_fill(ink.line.alpha(0.45))
+        .child(text(label).font(FINE).color(ink.text))
 }
 
 /// 现在是哪一版，和手动检查更新。
@@ -694,17 +763,7 @@ fn version(s: &Settings, ink: &Ink) -> El {
         }
         News::Failed(why) => ((*why).to_owned(), Some(t!("again"))),
     };
-    let small = |key: &'static str, label: &'static str| {
-        el().key(key)
-            .hit()
-            .role("button")
-            .focusable(true)
-            .focus_ring(2.0, 0.0, ink.text)
-            .px(6.0)
-            .radius(8.0)
-            .hover_fill(ink.line.alpha(0.45))
-            .child(text(label).font(FINE).color(ink.text))
-    };
+    let small = |key, label| small(key, label, ink);
     let ask =
         ask.filter(|_| update::wanted() || cfg!(test)).map(|label| small("look", label).on_press(|_: &mut Settings| update::look_now()));
     #[cfg(windows)]

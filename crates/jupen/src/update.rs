@@ -1,4 +1,5 @@
-//! 有新版就先下载好，点一下换上，约两秒。不点的话，下次启动时自动换上。
+//! 有新版就悄悄下载好，等用户走开了自己换上，回来已经是新的。想马上用，点一下也行，约一秒。
+//! 正开着纸条、开着设置、有话还没写进去，都不换。一直没等到空，下次启动时换。
 //!
 //! 更新地址和公钥在编译时给，源码里没有。没给就不检查更新，自己从源码编译的就是这样。
 //!
@@ -19,7 +20,7 @@ use std::time::{Duration, Instant};
 
 use aws_lc_rs::digest::{Context, SHA256};
 use aws_lc_rs::signature::{ED25519, UnparsedPublicKey};
-use serde_json::Value;
+use serde_json::{Value, json};
 use ureq::tls::{RootCerts, TlsConfig};
 
 use crate::brand;
@@ -47,6 +48,20 @@ const FIRST_LOOK: Duration = Duration::from_secs(if brand::TRIAL { 2 } else { 15
 const EVERY: Duration = Duration::from_secs(4 * 60 * 60);
 /// 比这还大就不对劲了。
 const BIGGEST: u64 = 400 << 20;
+/// 键盘鼠标这么久没动，就当用户走开了。
+pub const AWAY: Duration = Duration::from_secs(if brand::TRIAL { 2 } else { 5 * 60 });
+/// 上一句英文还可能要找回来，它只在内存里，这么久以内不换。
+pub const LAST_MATTERS: Duration = Duration::from_secs(if brand::TRIAL { 0 } else { 30 * 60 });
+const GLANCE: Duration = Duration::from_secs(if brand::TRIAL { 1 } else { 30 });
+/// 换上以后要接着的：暂停着，或者是趁用户不在换的，别弹窗口出来。
+pub const PAUSED: &str = "--paused";
+pub const UNSEEN: &str = "--unseen";
+/// 换上了哪一版、改了什么。新版启动时读，用户看过就删。
+const ARRIVED: &str = "arrived.json";
+/// 上一版先留着，用户看过改了什么、没说要换回去再删。
+const PREVIOUS: &str = if cfg!(target_os = "macos") { "previous.app" } else { "previous" };
+/// 用户自己要换回来的，带着这个启动。
+pub const WENT_BACK: &str = "--went-back";
 /// 换回旧版后，带着这个启动，好跟用户说一声。
 pub const ROLLED_BACK: &str = "--rolled-back";
 
@@ -72,7 +87,7 @@ mod whole;
 pub use whole::REPLACED;
 
 /// 自己换不了自己，要用户去下载：放在不让改的文件夹里，或者从没装过，直接在下载文件夹里打开的。
-fn by_hand() -> bool {
+pub fn by_hand() -> bool {
     static NOT_MOVABLE: LazyLock<bool> = LazyLock::new(|| !whole::movable());
     *NOT_MOVABLE
 }
@@ -243,6 +258,7 @@ pub fn clear_up() {
     for name in ["ready.json", BAD, LANDING] {
         let _ = fs::remove_file(folder.join(name));
     }
+    seen();
     crate::journal::forget();
     // 空了才删得掉，别的东西不会动。
     let _ = fs::remove_dir(&folder);
@@ -401,8 +417,62 @@ fn unhex(text: &str) -> Option<Vec<u8>> {
     pairs.collect()
 }
 
-/// 换上备好的新版并启动它。返回 `true` 就该马上退出，让它接手。
-pub fn switch(release: &Release) -> Result<bool, &'static str> {
+/// 新版备好以后，用户每次走开都告诉一声，由界面那头看能不能换。
+pub fn when_away(tell: impl Fn() -> bool + Send + 'static) {
+    // 实测更新时电脑一直没人动，别的几项要它先别动手。
+    if by_hand() || (brand::TRIAL && std::env::var_os("JUPEN_AWAY").is_none()) {
+        return;
+    }
+    thread::spawn(move || {
+        loop {
+            thread::sleep(GLANCE);
+            if platform::passage::idle() >= AWAY && !tell() {
+                return;
+            }
+        }
+    });
+}
+
+/// 刚换上的这一版：叫什么，改了什么。
+#[derive(Clone, Debug, PartialEq)]
+pub struct Arrived {
+    pub name: String,
+    pub notes: Vec<String>,
+}
+
+/// 用户还没看过的话才有。
+pub fn arrived() -> Option<Arrived> {
+    let said: Value = serde_json::from_slice(&fs::read(folder()?.join(ARRIVED)).ok()?).ok()?;
+    let notes = said["notes"].as_array()?.iter().filter_map(|note| Some(note.as_str()?.to_owned())).collect();
+    (said["build"] == brand::BUILD).then(|| Arrived { name: said["name"].as_str().unwrap_or(brand::VERSION).into(), notes })
+}
+
+/// 用户看过了，没说要换回去：上一版不用留了。
+pub fn seen() {
+    if let Some(folder) = folder() {
+        let _ = fs::remove_file(folder.join(ARRIVED));
+        let _ = whole::remove(&folder.join(PREVIOUS));
+    }
+}
+
+/// 换回上一版并启动它。这一版以后不再装，等下一版。
+pub fn go_back() -> Result<(), &'static str> {
+    let (Some(folder), Some(me)) = (folder(), whole::mine()) else { return Err(t!("update.lost")) };
+    let (old, new) = (whole::replaced(&me), whole::fresh(&me));
+    let back = whole::carry(&folder.join(PREVIOUS), &old).and_then(|()| swap(&me, &new, &old));
+    back.map_err(|e| {
+        log!("换不回去：{e}");
+        t!("update.no_way_back")
+    })?;
+    let _ = fs::write(folder.join(BAD), format!("{} {}", brand::VERSION, brand::BUILD));
+    let _ = fs::remove_file(folder.join("ready.json"));
+    seen();
+    let _keys = Keys::hand_over(&whole::program(&me));
+    start_after_me(&me, &["--open", WENT_BACK]).map(drop).map_err(|_| t!("update.no_way_back"))
+}
+
+/// 换上备好的新版并启动它。返回 `true` 就该马上退出，让它接手。`more`：新版要接着的，见 `PAUSED`。
+pub fn switch(release: &Release, more: &[&str]) -> Result<bool, &'static str> {
     if by_hand() {
         return Command::new("open").arg(PAGE).spawn().map(|_| false).map_err(|_| t!("update.no_page"));
     }
@@ -417,9 +487,13 @@ pub fn switch(release: &Release) -> Result<bool, &'static str> {
         t!("update.readonly")
     })?;
     let _ = fs::write(folder.join(LANDING), mark(release));
+    // 连着换了几版、用户还没看过的，一起说。
+    let earlier = arrived().into_iter().flat_map(|arrived| arrived.notes);
+    let notes: Vec<String> = release.notes.iter().cloned().chain(earlier).collect();
+    let _ = fs::write(folder.join(ARRIVED), json!({ "build": release.build, "name": release.name(), "notes": notes }).to_string());
     let old = whole::replaced(&me);
     let keys = Keys::hand_over(&whole::program(&me));
-    match start_after_me(&me, &[]) {
+    match start_after_me(&me, more) {
         Ok(pid) => {
             // 自己马上要退出，让旧版的程序文件另起一个看着。
             let watching = quietly(&whole::program(&old)).args([STAND_BY, &pid.to_string()]).arg(&me).stdin(Stdio::piped()).spawn();
@@ -432,6 +506,7 @@ pub fn switch(release: &Release) -> Result<bool, &'static str> {
             log!("新版没启动起来：{e}");
             let _ = fs::write(folder.join(BAD), mark(release));
             let _ = fs::remove_file(folder.join(LANDING));
+            seen();
             let _ = whole::remove(&me);
             let _ = fs::rename(&old, &me);
             keys.give(&whole::program(&me));
@@ -476,6 +551,7 @@ fn fall_back(folder: &Path, me: &Path, keys: &Keys) {
     let _ = fs::write(folder.join(BAD), &bad);
     let _ = fs::remove_file(folder.join(LANDING));
     let _ = fs::remove_file(folder.join("ready.json"));
+    seen();
     let broken = whole::fresh(me);
     let back = patiently(|| fs::rename(me, &broken)).and_then(|()| patiently(|| fs::rename(&old, me)));
     if back.is_ok() {
@@ -492,10 +568,14 @@ fn put_in_place(new: &Path, me: &Path) -> io::Result<()> {
     let (fresh, old) = (whole::fresh(me), whole::replaced(me));
     whole::unpack(new, &fresh)?;
     let _ = whole::remove(&old);
-    let swapped =
-        patiently(|| fs::rename(me, &old)).and_then(|()| patiently(|| fs::rename(&fresh, me)).inspect_err(|_| drop(fs::rename(&old, me))));
     // 没换成就把新版放回去，下次不用重下。
-    swapped.inspect_err(|_| whole::put_back(&fresh, new))
+    swap(me, &old, &fresh).inspect_err(|_| whole::put_back(&fresh, new))
+}
+
+/// `me` 挪到 `aside`，`next` 放到 `me` 的位置。
+fn swap(me: &Path, aside: &Path, next: &Path) -> io::Result<()> {
+    patiently(|| fs::rename(me, aside))?;
+    patiently(|| fs::rename(next, me)).inspect_err(|_| drop(fs::rename(aside, me)))
 }
 
 /// 杀毒软件会把刚写好、刚运行过的文件占住一小会儿，等它松手。
@@ -542,29 +622,44 @@ fn quietly(program: &Path) -> Command {
     command
 }
 
-/// 启动时先做的：上次备好了没换的，现在换；换完剩下的，删掉。返回 `true` 就该退出，新版已经接手。
-pub fn settle(just_switched: bool) -> bool {
-    if let Some(me) = whole::mine() {
-        let old = whole::replaced(&me);
-        thread::spawn(move || {
-            // 旧版的文件留到新版站稳；那时看着它的那个进程也刚退出。
-            for _ in 0..200 {
-                if folder().is_some_and(|folder| folder.join(LANDING).exists()) {
-                    thread::sleep(Duration::from_millis(500));
-                    continue;
-                }
-                match whole::remove(&old) {
-                    Err(e) if e.kind() != io::ErrorKind::NotFound => thread::sleep(Duration::from_millis(500)),
-                    _ => return,
-                }
+/// 换下来的那一版，从程序的文件夹里收走。要等新版站稳，看着它的那个进程也退出。
+fn tidy() {
+    let (Some(folder), Some(me)) = (folder(), whole::mine()) else { return };
+    let (old, new) = (whole::replaced(&me), whole::fresh(&me));
+    thread::spawn(move || {
+        for _ in 0..200 {
+            thread::sleep(Duration::from_millis(500));
+            if folder.join(LANDING).exists() {
+                continue;
             }
-        });
+            // 刚换上的还可能要换回去，挪到一边；别的都是剩下的。
+            let kept = arrived().is_some() && old.exists() && {
+                let _ = whole::remove(&folder.join(PREVIOUS));
+                whole::carry(&old, &folder.join(PREVIOUS)).is_ok()
+            };
+            let gone = |path: &Path| whole::remove(path).is_ok() || !path.exists();
+            if (kept || gone(&old)) && gone(&new) {
+                return;
+            }
+        }
+    });
+}
+
+/// 启动时先做的：上次备好了没换的，现在换；换完剩下的，收拾掉。返回 `true` 就该退出，新版已经接手。
+pub fn settle(just_switched: bool) -> bool {
+    let done = catch_up(just_switched);
+    if !done {
+        tidy();
     }
+    done
+}
+
+fn catch_up(just_switched: bool) -> bool {
     let (Some(folder), Some(key)) = (folder(), KEY.and_then(unhex)) else { return false };
     let Ok(sealed) = fs::read(folder.join("ready.json")) else { return false };
     let staged = open_seal(&sealed, &key).ok().flatten().filter(newer);
     // 刚换过的不再换，免得换来换去停不下来。
-    let done = !just_switched && staged.as_ref().is_some_and(|release| switch(release).inspect_err(|why| log!("{why}")) == Ok(true));
+    let done = !just_switched && staged.as_ref().is_some_and(|release| switch(release, &[]).inspect_err(|why| log!("{why}")) == Ok(true));
     // 只是这次没换成，就留着：过一会儿核对一遍还能用，不用重下。
     if !done && (just_switched || !staged.is_some_and(|release| same(&folder.join(download_name(&release)), &release))) {
         let _ = fs::remove_file(folder.join("ready.json"));
@@ -575,10 +670,8 @@ pub fn settle(just_switched: bool) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use aws_lc_rs::signature::{Ed25519KeyPair, KeyPair};
-    use serde_json::json;
-
     use super::*;
+    use aws_lc_rs::signature::{Ed25519KeyPair, KeyPair};
 
     /// 和 `scripts/release.mjs` 写出来的一样。
     fn payload(version: &str, file: &str, body: &[u8]) -> String {

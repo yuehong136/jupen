@@ -138,6 +138,8 @@ fn app() {
     }
     // 接上一个朱批的班：刚装好、刚换上新版，或刚搬了地方。
     let (mut handed_over, mut open, mut fell_back) = (false, false, false);
+    // 旧版那时暂停着；是趁用户不在换的。
+    let (mut paused, mut unseen, mut went_back) = (false, false, false);
     #[cfg(windows)]
     let mut moved_from = None;
     if let [after, pid, rest @ ..] = args.as_slice()
@@ -146,6 +148,7 @@ fn app() {
         install::wait_for(pid);
         let said = |what: &str| rest.iter().any(|arg| arg == what);
         (handed_over, open, fell_back) = (true, said("--open"), said(update::ROLLED_BACK));
+        (paused, unseen, went_back) = (said(update::PAUSED), said(update::UNSEEN), said(update::WENT_BACK));
         #[cfg(windows)]
         {
             moved_from = rest.iter().skip_while(|arg| *arg != "--from").nth(1).map(std::path::PathBuf::from);
@@ -286,6 +289,15 @@ fn app() {
         state.people = habits.people();
         state.terms_file = habits.terms_file();
         state.id = id;
+        let kept = state.kept.clone();
+        state.arrived = if live { update::arrived() } else { None };
+        let news = state.arrived.as_ref().filter(|_| unseen).and_then(|arrived| {
+            let note = arrived.notes.first()?;
+            Some(t!("update.told", version = arrived.name, note = note))
+        });
+        if went_back {
+            state.notice = Some(t!("update.went_back").into());
+        }
         let mut app = AppSpec {
             scenes: WINDOW_SCENES,
             on_key: Some(settings::key),
@@ -298,6 +310,7 @@ fn app() {
         .titlebar(Titlebar::new(settings::TITLEBAR))
         .centered()
         .keep_running()
+        .on_close(|settings, _| settings.on_screen.set(false))
         // 纸条开着时要接住 Enter、Esc 和数字键，一收起就放开。
         .allow_unmodified_shortcuts()
         .release_gpu_when_closed();
@@ -316,7 +329,7 @@ fn app() {
         app = app.on_service("improve", move |_, _, _| {
             let _ = served.send(Event::Summon);
         });
-        if live && pen.is_none() {
+        if live && pen.is_none() && !unseen {
             // 没有密钥就带着窗口启动：第一帧用处理器画，不等显卡准备好。一出来就能直接粘贴。
             app.handle().update(move |settings, tx| {
                 settings.first = new.then_some(settings::first::Stage::Stroke);
@@ -355,7 +368,6 @@ fn app() {
             })
             .scenes(SLIP_SCENES)
         };
-        let kept = slip::Kept::default();
         let slip = |types| {
             let events = events.clone();
             Slip::new(demo, types, kept.clone(), move |press| {
@@ -433,8 +445,13 @@ fn app() {
             bound: false,
             asked: false,
             last: String::new(),
+            used: None,
+            news,
         };
         desk.warm_up();
+        if paused {
+            let _ = events.send(Event::Pause);
+        }
         thread::spawn(move || desk.run(&inbox));
         window.update(|settings, tx| view::bring_brush(tx, settings));
         if tray {
@@ -469,7 +486,8 @@ fn app() {
                 status::listen(move || window.update(|settings, _| status::answer(settings)));
             }
             if live {
-                let (window, told) = (window.clone(), Mutex::new(None));
+                let (window, told, away) = (window.clone(), Mutex::new(None), events.clone());
+                let waiting = AtomicBool::new(false);
                 update::watch(move |news| {
                     let answer = |title: String, more: &str| {
                         if asked.swap(false, Ordering::Relaxed) && !install::notify(&title, more) {
@@ -478,12 +496,19 @@ fn app() {
                     };
                     match &news {
                         News::Ready(release) => {
+                            if !waiting.swap(true, Ordering::Relaxed) {
+                                let away = away.clone();
+                                update::when_away(move || away.send(Event::Away).is_ok());
+                            }
                             let title = format!("{} {} {}", brand::name(), release.name(), update::state());
                             let more = format!("{}\n{}", release.notes.first().map_or("", String::as_str), update::hint());
-                            // 每一版只主动说一次。
-                            if told.lock().is_ok_and(|mut told| told.replace(release.clone()).as_ref() != Some(release)) {
-                                asked.store(false, Ordering::Relaxed);
+                            // 自己会换上的，不打扰人，托盘里多一行就够。要用户去下载的，每一版说一次。
+                            let first = told.lock().is_ok_and(|mut told| told.replace(release.clone()).as_ref() != Some(release));
+                            if first {
                                 tray::offer(&release.name());
+                            }
+                            if first && update::by_hand() {
+                                asked.store(false, Ordering::Relaxed);
                                 install::notify(&title, &more);
                             } else {
                                 answer(title, &more);
@@ -497,7 +522,7 @@ fn app() {
                 });
             }
             // Wayland 上等密钥和快捷键都好了再问，见 `Desk::ask_for_keys`。第一次打开时走到最后一步再问。
-            if live && !new && !platform::keys::only_to_focus() {
+            if live && !new && !unseen && !platform::keys::only_to_focus() {
                 let window = window.clone();
                 thread::spawn(move || ask_to_be_allowed(&window));
             }
@@ -656,6 +681,10 @@ const WINDOW_SCENES: &[(&str, fn(&mut settings::Settings))] = &[
     ("key-checking", |s| s.scene_key(service::named("Kimi"), settings::Link::Checking)),
     ("plan", |s| s.scene_key(Some(service::PLAN), settings::Link::Good)),
     ("who", |s| s.scene_who(None)),
+    ("arrived", |s| {
+        s.found(None);
+        s.arrived = Some(update::Arrived { name: "0.2.0".into(), notes: update::demo().notes });
+    }),
     ("fresh", |s| {
         s.link = settings::Link::Good;
         s.news = update::News::Ready(update::demo());

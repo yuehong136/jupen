@@ -40,6 +40,11 @@ pub fn unpack(got: &Path, to: &Path) -> io::Result<()> {
     super::patiently(|| fs::rename(got, to)).or_else(|_| fs::copy(got, to).map(drop))
 }
 
+/// 挪地方，不在一个盘上就复制过去。
+pub fn carry(from: &Path, to: &Path) -> io::Result<()> {
+    fs::rename(from, to).or_else(|_| fs::copy(from, to).and_then(|_| fs::remove_file(from)))
+}
+
 /// 没换成，把新版放回去，下次不用重下。
 pub fn put_back(fresh: &Path, got: &Path) {
     let _ = fs::rename(fresh, got);

@@ -82,6 +82,10 @@ pub fn near(app: Option<(String, bool)>) {
     }
 }
 
+pub fn paused() -> bool {
+    PAUSED.load(Ordering::Relaxed)
+}
+
 /// 有新版可以换。
 pub fn offer(version: &str) {
     if let Ok(mut fresh) = FRESH.lock() {

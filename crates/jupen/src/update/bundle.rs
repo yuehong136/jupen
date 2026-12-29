@@ -51,6 +51,14 @@ pub fn unpack(got: &Path, to: &Path) -> io::Result<()> {
     moved
 }
 
+/// 挪地方，不在一个盘上就复制过去。
+pub fn carry(from: &Path, to: &Path) -> io::Result<()> {
+    fs::rename(from, to).or_else(|_| {
+        let copied = Command::new("/usr/bin/ditto").arg(from).arg(to).stdin(Stdio::null()).stderr(Stdio::null()).status()?;
+        if copied.success() { remove(from) } else { Err(io::ErrorKind::Other.into()) }
+    })
+}
+
 /// 没换成。压缩包还在，解开的不要了。
 pub fn put_back(fresh: &Path, _: &Path) {
     let _ = remove(fresh);
