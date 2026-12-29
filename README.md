@@ -13,7 +13,7 @@
 
 </div>
 
-Translators guess in silence. When you write “等我跟老板对一下”, something has to decide whether 老板 is your manager or the owner, and you never hear about it.
+Your coding agent acts on exactly what it reads. A translator puts the button label you asked for into English, turns a question into a statement, and never says which words it guessed. When you write “等我跟老板对一下”, something has to decide whether 老板 is your manager or the owner, and you never hear about it.
 
 Jupen shows its guesses. It works in the app you are already typing in, lays the English over your own line, and marks in red what it had to assume. One key swaps a wrong guess for the right one.
 
@@ -26,6 +26,7 @@ Select Chinese in any app and press **Alt E** (**⌥E** on a Mac).
 | | |
 | --- | --- |
 | **Marks its guesses** | Red underlines are the AI’s judgment, with the assumption written above. Press `1`, `2` or `3` to switch. |
+| **Talks to your agent** | In a terminal, Cursor, Claude Code, Codex or ChatGPT it writes for an agent: a limit stays a limit, a question stays a question, and file names, logs and on-screen Chinese are left alone. It adds nothing you didn’t say, and takes about 1.5 seconds. |
 | **Asks when it matters** | “把服务器重启了”: did you restart it, or should they? It writes the likelier one and asks. |
 | **Tells you how it reads** | A second model sees only the English and says, in Chinese, what the other person will take from it. If that isn’t what you meant, the part that drifted is underlined and one key fixes it. |
 | **Knows who it’s for** | Mention 王总, or open a chat with 王总, and it writes to 王总. On GitHub it writes for open source, and can attach your Chinese as many projects ask. Press `Tab` to change. Each person keeps their own tone. |

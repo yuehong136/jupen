@@ -5,6 +5,7 @@ Every prompt Jupen uses. They are compiled into the app (`crates/jupen/src/pen.r
 | Step | Files |
 | --- | --- |
 | Draft and polish | `write`, `polish`, `known`, `address` |
+| Write to a coding agent, in one step without the polish | `agent`, added to `write` |
 | Mark guesses | `annotate`, `marks`, `settle` |
 | Ask one question | `ask` |
 | Say how it reads, and where that is not what you said | `back`, `drift` |

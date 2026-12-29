@@ -3,7 +3,7 @@
 use rune::*;
 
 use super::{Change, FINE, Settings, panel};
-use crate::reader::EVERYONE;
+use crate::reader::{AGENT, EVERYONE};
 use crate::samples::{self, Unfit};
 use crate::setup::AUDIENCES;
 use crate::view::button;
@@ -63,7 +63,11 @@ pub(super) fn view(teaching: &Teaching, host: Option<&str>) -> El {
             }
         })
     };
-    let readers = AUDIENCES.iter().map(|choice| (choice.id(), choice.label())).chain([(EVERYONE, t!("samples.anyone"))]);
+    let readers = AUDIENCES
+        .iter()
+        .filter(|choice| choice.id() != AGENT)
+        .map(|choice| (choice.id(), choice.label()))
+        .chain([(EVERYONE, t!("samples.anyone"))]);
     let back = |s: &mut Settings, _: &mut Tx| s.teaching = None;
     let edit = text_input(&teaching.draft, TextStyle { line_height: 21.0, ..TextStyle::new(13.5, 400.0) })
         .key("voice-text")

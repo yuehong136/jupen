@@ -39,6 +39,7 @@ impl Choice {
             "fr" => t!("lang.fr"),
             "es" => t!("lang.es"),
             "coworker" => t!("reader.coworker"),
+            "agent" => t!("reader.agent"),
             "client" => t!("reader.client"),
             "opensource" => t!("reader.opensource"),
             "public" => t!("reader.public"),
@@ -62,8 +63,9 @@ pub static LANGUAGES: [Choice; 6] = [
 ];
 
 /// 说明和 `prompts/audiences.json` 里的 v2 一致。
-pub static AUDIENCES: [Choice; 4] = [
+pub static AUDIENCES: [Choice; 5] = [
     choice("coworker", "同事", "A coworker, in a work chat or email."),
+    choice("agent", "agent", "A coding agent such as Claude Code, Codex or Cursor, in its prompt box."),
     choice("client", "客户", "A client, in a message or email."),
     choice("opensource", "开源社区", "People on a GitHub project, in an issue, pull request or review."),
     choice("public", "所有人", "The public, in a social post, comment or product update."),
@@ -213,7 +215,7 @@ mod tests {
     fn what_was_saved_comes_back() {
         let setup = Setup {
             language: &LANGUAGES[1],
-            audience: &AUDIENCES[2],
+            audience: &AUDIENCES[3],
             hotkey: "Ctrl Shift W".parse().unwrap(),
             service: Service::new("http://localhost:11434/v1", "qwen3:8b").unwrap(),
             looks: true,
@@ -236,6 +238,6 @@ mod tests {
     fn a_broken_or_newer_file_falls_back_to_the_defaults() {
         assert_eq!(Setup::parse(b"{ half"), Setup::default());
         let newer = br#"{"version":9,"language":"klingon","audience":"client","hotkey":"Hyper Q","service":{"address":"gopher://x"}}"#;
-        assert_eq!(Setup::parse(newer), Setup { audience: &AUDIENCES[1], ..FIRST });
+        assert_eq!(Setup::parse(newer), Setup { audience: &AUDIENCES[2], ..FIRST });
     }
 }

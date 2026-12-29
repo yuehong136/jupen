@@ -59,6 +59,7 @@ const NOTES: &str = include_str!("../../../prompts/notes.md");
 const WHO: &str = include_str!("../../../prompts/who.md");
 const KNOWN: &str = include_str!("../../../prompts/known.md");
 const ADDRESS: &str = include_str!("../../../prompts/address.md");
+const AGENT: &str = include_str!("../../../prompts/agent.md");
 /// 初稿写完时还没猜出是说给谁，最多再等这么久就先润色。
 const PATIENCE: Duration = Duration::from_millis(350);
 /// 对方请我们等一等，最多等这么久；更久就直说，让用户自己决定。
@@ -540,6 +541,11 @@ fn told(instructions: &str, task: &Task) -> String {
         .join("\n\n")
 }
 
+/// 写给 agent 的，再补一段：它照字面办事，话怎么说就得怎么是。
+fn addressed(instructions: String, reader: &Reader) -> String {
+    if reader.is_agent() { format!("{instructions}\n\n{}", AGENT.trim()) } else { instructions }
+}
+
 /// 说清楚记住的要求怎么用。没有就不提。
 fn manner(task: &Task) -> Option<&'static str> {
     (!task.manners.is_empty()).then_some(MANNER)
@@ -703,7 +709,13 @@ fn who(line: &Line, task: &Task, usual: &Reader) -> Option<Reader> {
     let text = json!({ "type": "string" });
     let schema = object(json!({ "reader": text, "about": text, "told": { "type": "boolean" } }));
     request["text"] = json!({ "format": { "type": "json_schema", "name": "reader", "strict": true, "schema": schema } });
-    met(&json_in(&small(line, request)?)?, &people, usual, task.english.is_some())
+    let who = met(&json_in(&small(line, request)?)?, &people, usual, task.english.is_some())?;
+    (!merely_mentioned(&who, usual, task)).then_some(who)
+}
+
+/// 跟 agent 说“给客户写封邮件”，是派活，不是说给客户听。指名道姓的、开口说了“说给客户”的才换人。
+fn merely_mentioned(who: &Reader, usual: &Reader, task: &Task) -> bool {
+    usual.is_agent() && who.preset().is_some() && task.notes.is_empty() && !task.source.contains("说给")
 }
 
 /// `revising`：已经有英文了，这时只认用户亲口说的，不能自己变卦。
@@ -743,7 +755,8 @@ fn compose(
             .flatten()
             .map(str::trim)
             .collect();
-        let mut request = request(&how.join("\n\n"), setup, &format!("{}{}\n<english>\n{before}\n</english>", asked, wishes(task)));
+        let how = addressed(how.join("\n\n"), &reader);
+        let mut request = request(&how, setup, &format!("{}{}\n<english>\n{before}\n</english>", asked, wishes(task)));
         if task.refine {
             request["model"] = json!(REFINER);
             request["reasoning"] = json!({ "effort": "medium" });
@@ -761,7 +774,9 @@ fn compose(
         }
         revised
     } else {
-        let first = request(&told(&wording.prompt(Part::Write), task), setup, &format!("{asked}{}", wishes(task)));
+        // 给 agent 的一步写成：评测里再润色一遍，做错的没变少，却要多等一秒半。
+        let done_in_one = reader.is_agent();
+        let first = request(&addressed(told(&wording.prompt(Part::Write), task), &reader), setup, &format!("{asked}{}", wishes(task)));
         let mut met = None;
         let draft = line.ask(&first, &mut |so_far| {
             // 一猜出来就先画上，不等写完。
@@ -792,10 +807,14 @@ fn compose(
             reader = who;
             asked = about(task, &reader);
         }
-        // 润色没成就用初稿：有得用总比报错强。
-        let polish =
-            request(&told(&wording.prompt(Part::Polish), task), setup, &format!("{asked}{}\n<draft>\n{draft}\n</draft>", wishes(task)));
-        line.aside(&polish).map_or(draft, |polished| tidy(&polished))
+        if done_in_one && reader.is_agent() {
+            draft
+        } else {
+            // 润色没成就用初稿：有得用总比报错强。
+            let how = addressed(told(&wording.prompt(Part::Polish), task), &reader);
+            let polish = request(&how, setup, &format!("{asked}{}\n<draft>\n{draft}\n</draft>", wishes(task)));
+            line.aside(&polish).map_or(draft, |polished| tidy(&polished))
+        }
     };
     if !task.refine || task.english.as_ref() != Some(&english) {
         go_on(hand(Step::Final(english.clone())))?;
@@ -811,8 +830,8 @@ fn compose(
     let task = &Task { manners: Vec::new(), samples: Vec::new(), ..task.clone() };
     let mut marks = request(&checked(ANNOTATE, task), setup, &asked);
     marks["text"] = json!({ "format": { "type": "json_schema", "name": "marks", "strict": true, "schema": schema() } });
-    // 用户说过怎么改了，就不再问。
-    let doubt = (task.notes.is_empty() && task.source.chars().count() <= SHORT).then(|| {
+    // 用户说过怎么改了，就不再问。给 agent 的也不问：拿真实的吩咐试过，问不到点子上，平常的话倒要多问三成。
+    let doubt = (!reader.is_agent() && task.notes.is_empty() && task.source.chars().count() <= SHORT).then(|| {
         let mut doubt = request(&checked(ASK, task), setup, &asked);
         doubt["text"] = json!({ "format": { "type": "json_schema", "name": "question", "strict": true, "schema": question_schema() } });
         doubt
@@ -820,8 +839,10 @@ fn compose(
     // 标注和回读互不等，谁先好先交谁。哪个没成都不耽误用定稿。
     thread::scope(|scope| {
         let (done, steps) = mpsc::channel();
-        let (read, english, marks) = (done.clone(), &english, &marks);
+        let (english, marks) = (&english, &marks);
         if !task.live {
+            // 只在要用时才多开一头：留着没用的那头，下面就一直等，这个线程再也不会结束。
+            let read = done.clone();
             scope.spawn(move || proofread(line, task, &meant, english, setup, &mut |step| read.send(step).is_ok()));
         }
         scope.spawn(move || {
@@ -1529,6 +1550,37 @@ mod tests {
         (service, served)
     }
 
+    fn reply(said: &str) -> (u16, String) {
+        let events = [json!({ "type": "response.output_text.delta", "delta": said }), json!({ "type": "response.completed" })];
+        (200, events.iter().map(|event| format!("data: {event}\n\n")).collect())
+    }
+
+    #[test]
+    fn an_agent_gets_the_first_version_and_no_questions() {
+        let write = |reader: &str| {
+            let (service, served) = a_service(vec![reply("Only change the color."), reply("{}")]);
+            let task =
+                Task { source: "只改颜色".into(), reader: Reader::from_id(reader), settled: true, live: true, ..Task::default() };
+            Pen::new("sk-test".into(), service).write(&task, Setup::default(), &mut |_| true);
+            served.join().unwrap()
+        };
+        let rules = json!(AGENT.trim()).to_string();
+        let [first, second] = &write("agent")[..] else { panic!() };
+        assert!(first.contains(rules.trim_matches('"')) && !second.contains("<draft>") && second.contains("<english>"), "{second}");
+        let [first, second] = &write("coworker")[..] else { panic!() };
+        assert!(!first.contains(rules.trim_matches('"')) && second.contains("<draft>"), "写给人的还要润色");
+    }
+
+    #[test]
+    fn work_for_a_client_is_still_said_to_the_agent() {
+        let (agent, client) = (Reader::from_id("agent").unwrap(), Reader::from_id("client").unwrap());
+        let task = |source: &str| Task { source: source.into(), ..Task::default() };
+        assert!(merely_mentioned(&client, &agent, &task("给客户写一封道歉邮件")));
+        assert!(!merely_mentioned(&client, &agent, &task("说给客户：报价明天发")));
+        assert!(!merely_mentioned(&Reader::named("王总", "").unwrap(), &agent, &task("王总，方案改好了")));
+        assert!(!merely_mentioned(&client, &Reader::default(), &task("您的报价明天发")));
+    }
+
     fn chat(pieces: &[&str]) -> (u16, String) {
         let said = pieces.iter().map(|piece| json!({ "choices": [{ "delta": { "content": piece }, "finish_reason": null }] }));
         let end = json!({ "choices": [{ "delta": {}, "finish_reason": "stop" }] });
@@ -2024,7 +2076,7 @@ mod tests {
         use crate::setup::LANGUAGES;
         let english = request(Part::Write.preset(), Setup::default(), "");
         assert_eq!(english["instructions"], Part::Write.preset().trim(), "英语的提示词要和评测时一模一样");
-        let japanese = request(Part::Write.preset(), Setup { language: &LANGUAGES[1], audience: &AUDIENCES[1], ..Setup::default() }, "");
+        let japanese = request(Part::Write.preset(), Setup { language: &LANGUAGES[1], audience: &AUDIENCES[2], ..Setup::default() }, "");
         assert!(japanese["instructions"].as_str().unwrap().starts_with("The target language is Japanese."));
     }
 

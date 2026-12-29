@@ -911,8 +911,11 @@ pub fn walk(path: &str, kind: &str, part: Option<&str>, rounds: usize, lead: Dur
         walk.talk(shot)?;
     }
     if wants("reader") {
-        walk.write("按两下 Tab 换说话对象，改完写入", REVISED, |walk| {
+        walk.write("按三下 Tab 换说话对象，改完写入", REVISED, |walk| {
             thread::sleep(Duration::from_millis(4200));
+            walk.tap(VK_TAB)?;
+            walk.prototype.hear("说给：agent", Duration::from_secs(2))?;
+            thread::sleep(Duration::from_millis(120));
             walk.tap(VK_TAB)?;
             walk.prototype.hear("说给：客户", Duration::from_secs(2))?;
             thread::sleep(Duration::from_millis(120));

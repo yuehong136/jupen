@@ -1765,7 +1765,7 @@ mod tests {
             ("你那边要是方便的话，帮我看下这个接口为什么老超时", Setup::default()),
             (
                 "不好意思，今天临时有事，评审能不能挪到明天上午",
-                Setup { language: &LANGUAGES[1], audience: &AUDIENCES[1], ..Setup::default() },
+                Setup { language: &LANGUAGES[1], audience: &AUDIENCES[2], ..Setup::default() },
             ),
         ] {
             runtime.state.line = TextEdit::new(source);

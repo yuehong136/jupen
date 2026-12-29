@@ -22,7 +22,7 @@ Each message takes several short requests instead of one long one.
 | Step | What it sees | Median, from the start |
 | --- | --- | --- |
 | Draft | Chinese, reader, fixed terms, the message being answered | starts at 0.7 s |
-| Polish | Chinese and the draft | done at 2.6 s |
+| Polish, skipped when an agent is reading | Chinese and the draft | done at 2.6 s, or 1.5 s without it |
 | Guesses | Chinese and the final English | done at 3.6 s |
 | Question | Short messages only, in parallel with the guesses | 1.5 s after the final English |
 | Read back | The final English and nothing else | about 0.5 s after the final English |

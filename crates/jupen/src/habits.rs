@@ -13,7 +13,7 @@ use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::{fs, io};
 
-use crate::reader::{EVERYONE, Reader};
+use crate::reader::{AGENT, EVERYONE, Reader};
 use crate::samples;
 use crate::setup;
 use crate::venue::Venue;
@@ -46,6 +46,29 @@ const WHO: [&str; 18] =
     ["i", "me", "my", "we", "us", "our", "you", "your", "he", "him", "his", "she", "her", "they", "them", "their", "it", "its"];
 /// 邮件软件里，没改过之前先当成写给客户。
 const MAIL: [&str; 5] = ["outlook", "olk", "hxoutlook", "thunderbird", "foxmail"];
+/// 整个软件就是用来跟 agent 说话的，没改过之前先当成写给它。VS Code 里还写文档和注释，不替用户猜。
+const AGENTS: [&str; 20] = [
+    "cursor",
+    "windsurf",
+    "claude",
+    "codex",
+    "chatgpt",
+    "antigravity",
+    "kiro",
+    "trae",
+    "opencode",
+    "conductor",
+    "com.todesktop.230313mzl4w4u92",
+    "com.exafunction.windsurf",
+    "com.anthropic.claudefordesktop",
+    "com.openai.codex",
+    "com.openai.chat",
+    "com.google.antigravity",
+    "dev.kiro.desktop",
+    "com.trae.app",
+    "ai.opencode.desktop",
+    "com.conductor.app",
+];
 /// 按 Tab 换人时最多带上这么多个，再多就不如直接说。
 const MOST_PEOPLE: usize = 6;
 /// 听写时最多提示这么多个词，多了反而会乱听。
@@ -183,9 +206,9 @@ impl Habits {
         &self.samples
     }
 
-    /// 写给这个人时，照着写的那几段。
+    /// 写给这个人时，照着写的那几段。agent 不看口气，不用照谁的。
     pub fn samples_for(&self, reader: &str) -> Vec<String> {
-        samples::pick(&self.samples, reader)
+        if reader == AGENT { Vec::new() } else { samples::pick(&self.samples, reader) }
     }
 
     /// 以后写给 `reader` 都照这段的口气。`text` 是 `samples::fit` 收拾过的。
@@ -276,7 +299,7 @@ impl Habits {
     fn set_manner(&mut self, key: &str, step: &str) -> io::Result<()> {
         put(&mut self.manners, key, Some(step));
         let note = "# 说给谁听时话要写成什么样。写“记住”的才照着做，“提过”“问过”的只是记个次数。\n\
-                    # coworker 同事，client 客户，opensource 开源社区，public 所有人，everyone 对谁都这样。";
+                    # coworker 同事，agent 写代码的 AI，client 客户，opensource 开源社区，public 所有人，everyone 对谁都这样。";
         self.save(MANNERS, note, key, Some(step))
     }
 
@@ -291,12 +314,18 @@ impl Habits {
         self.save(LIVE, t!("habits.file.live"), app, title)
     }
 
-    /// 在这里说给谁听，和按什么记着：上次选的算数，没选过就看窗口标题。
-    pub fn reader(&self, app: &str, title: &str) -> (String, Option<Reader>) {
+    /// 在这里说给谁听，和按什么记着：上次选的算数，没选过就看窗口标题，再看是什么软件。
+    /// `terminal`：是终端。在那里要写成英文的，多半是给 agent 的吩咐。
+    pub fn reader(&self, app: &str, title: &str, terminal: bool) -> (String, Option<Reader>) {
         let known: Vec<Reader> = self.people.iter().filter_map(|(name, _)| self.who(name)).collect();
         let Venue { key, likely } = Venue::of(app, title, &known);
         let picked = self.readers.iter().find(|(name, _)| *name == key).and_then(|(_, id)| self.who(id));
-        let likely = likely.or_else(|| MAIL.contains(&app).then(|| "client".into()));
+        let by_app = || match app {
+            _ if MAIL.contains(&app) => Some("client".into()),
+            _ if terminal || AGENTS.contains(&app) => Some(AGENT.into()),
+            _ => None,
+        };
+        let likely = likely.or_else(by_app);
         // 没选过的都是猜的，画朱线。
         let reader = picked.or_else(|| Some(Reader { guessed: true, ..self.who(&likely?)? }));
         (key, reader)
@@ -310,7 +339,7 @@ impl Habits {
         self.save(READERS, note, key, Some(&who))
     }
 
-    /// 按名字找人：四种常见的，写中文或文件里的叫法都行；别的就是一个名字。
+    /// 按名字找人：常见的几种，写中文或文件里的叫法都行；别的就是一个名字。
     pub fn reader_called(&self, name: &str) -> Option<Reader> {
         self.who(name.trim()).or_else(|| Reader::named(name, ""))
     }
@@ -320,7 +349,7 @@ impl Habits {
         Reader::from_id(id).map(|who| if who.preset().is_some() { who } else { Reader::named(id, about).unwrap_or(who) })
     }
 
-    /// 常见的四种以外，用户还说给过谁。新的在前。
+    /// 常见的几种以外，用户还说给过谁。新的在前。
     pub fn people(&self) -> Vec<Reader> {
         let said = self.people.iter().rev().map(|(name, _)| name.as_str());
         let picked = self.readers.iter().rev().map(|(_, id)| id.as_str());
@@ -744,11 +773,29 @@ mod tests {
     fn each_app_remembers_who_is_reading() {
         let folder = Folder::new("reader");
         let mut habits = folder.habits();
-        let at = |habits: &Habits, app: &str| habits.reader(app, "").1.map(|who| (who.id().to_owned(), who.guessed));
+        let at = |habits: &Habits, app: &str| habits.reader(app, "", false).1.map(|who| (who.id().to_owned(), who.guessed));
         assert_eq!(at(&habits, "olk"), Some(("client".into(), true)));
-        assert_eq!(habits.reader("feishu", "飞书"), ("feishu".into(), None));
+        assert_eq!(habits.reader("feishu", "飞书", false), ("feishu".into(), None));
         habits.remember_reader("olk", &Reader::default()).unwrap();
         assert_eq!(at(&folder.habits(), "olk"), Some(("coworker".into(), false)));
+    }
+
+    #[test]
+    fn where_people_talk_to_agents_the_reader_is_an_agent_until_they_say_otherwise() {
+        let folder = Folder::new("agent");
+        let mut habits = folder.habits();
+        let at = |habits: &Habits, app: &str, title: &str, terminal| {
+            habits.reader(app, title, terminal).1.map(|who| (who.id().to_owned(), who.guessed))
+        };
+        let guessed = Some((AGENT.to_owned(), true));
+        assert_eq!(at(&habits, "windowsterminal", "✳ Fix login", true), guessed);
+        assert_eq!(at(&habits, "cursor", "login.tsx - portal - Cursor", false), guessed);
+        assert_eq!(at(&habits, "com.anthropic.claudefordesktop", "Claude", false), guessed);
+        assert_eq!(at(&habits, "chrome", "Claude - Google Chrome", false), guessed);
+        assert_eq!(at(&habits, "code", "README.md - jupen - Visual Studio Code", false), None, "里面还写文档，不替用户猜");
+        assert_eq!(at(&habits, "chrome", "How Claude works - Blog - Google Chrome", false), None);
+        habits.remember_reader("windowsterminal", &Reader::default()).unwrap();
+        assert_eq!(at(&folder.habits(), "windowsterminal", "", true), Some(("coworker".into(), false)), "改过就照改的来");
     }
 
     #[test]
@@ -758,11 +805,11 @@ mod tests {
         let mut habits = folder.habits();
         habits.remember_reader("chrome", &Reader::default()).unwrap();
         habits.meet(&Reader::named("王总", "客户").unwrap()).unwrap();
-        let at = |habits: &Habits, title: &str| habits.reader("chrome", title).1.map(|who| (who.name, who.guessed));
+        let at = |habits: &Habits, title: &str| habits.reader("chrome", title, false).1.map(|who| (who.name, who.guessed));
         assert_eq!(at(&habits, "New tab - Google Chrome"), Some(("同事".into(), false)));
         assert_eq!(at(&habits, ISSUE), Some(("开源社区".into(), true)));
         assert_eq!(at(&habits, "王总 - Slack"), Some(("王总".into(), true)));
-        let (key, _) = habits.reader("chrome", ISSUE);
+        let (key, _) = habits.reader("chrome", ISSUE, false);
         habits.remember_reader(&key, &Reader::from_id("client").unwrap()).unwrap();
         let again = folder.habits();
         assert_eq!(at(&again, ISSUE), Some(("客户".into(), false)), "改过一次，以后都照改的来");
@@ -784,7 +831,7 @@ mod tests {
         let again = folder.habits();
         let names: Vec<String> = again.people().iter().map(Reader::describe).collect();
         assert_eq!(names, ["投资人", "王总（客户，合作三年）", "房东"]);
-        assert_eq!(again.reader("olk", "").1, Some(boss), "只提名字时，以前记的说明还在");
+        assert_eq!(again.reader("olk", "", false).1, Some(boss), "只提名字时，以前记的说明还在");
         assert_eq!((again.manners("王总"), again.kept_manners()[0].1.as_str()), (vec!["别太客气".to_owned()], "给王总：别太客气"));
         habits.drop_person("王总").unwrap();
         let again = folder.habits();
@@ -793,6 +840,6 @@ mod tests {
     }
 
     fn id_of(habits: &Habits, app: &str) -> String {
-        habits.reader(app, "").1.unwrap().id().to_owned()
+        habits.reader(app, "", false).1.unwrap().id().to_owned()
     }
 }

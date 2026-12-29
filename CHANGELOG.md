@@ -4,6 +4,20 @@ What changed in each version, in English and then in Chinese. Both go on the rel
 
 先写英文，再在“### 中文”下面写中文，写用户看得懂的话。“- ”开头的几条会显示在装好的朱批的更新提示里，跟着界面的语言。
 
+## 0.1.5
+
+- Jupen now writes for coding agents. In a terminal, Cursor, Claude, Codex or ChatGPT it takes the reader to be an agent, underlined in red because it is a guess; press `Tab` to change it, and it remembers. A limit such as “别的不要动” stays a limit, a question stays a question, several requests are numbered, and file names, logs and Chinese that belongs on screen are left as they are. It adds nothing you didn’t say. On 60 real requests from public projects, the ones that would have sent an agent the wrong way went from about 12 to between 3 and 5, depending on which model judged
+- Writing to an agent takes about 1.5 seconds, half of what it did
+- The voice Jupen copies can also be writing you like, not only your own
+- With English-as-you-type on, each finished paragraph left a thread running until you quit. Fixed
+
+### 中文
+
+- 朱批会跟 agent 说话了。在终端、Cursor、Claude、Codex 和 ChatGPT 里，就当是写给 agent 的；这是猜的，所以画红线，按 `Tab` 换，换过就记住。“别的不要动”还是一条限制，问句还是问句，几件事就编上号，文件名、日志和要显示在界面上的中文一个字不动，你没说的一句不加。拿公开项目里的 60 句真实吩咐来试，会让 agent 做错的从约 12 句降到 3 到 5 句，看由哪个模型来评
+- 写给 agent 约 1.5 秒写好，只要原来的一半时间
+- 照着写的口气，除了你自己写过的，也可以是你喜欢的写法
+- 修好了：开着边打边译时，每写完一段，后台就多留一个线程，直到退出才收走
+
 ## 0.1.4
 
 - Jupen knows what you just said. “寄出去了” becomes “I mailed them out” when the last message was about three contracts. It only looks at the last three messages you wrote with Jupen in the same window, to the same reader, keeps them in memory, and forgets them after half an hour. Settings shows how many there are and can clear them

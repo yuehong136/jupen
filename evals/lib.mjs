@@ -63,7 +63,7 @@ export const obj = p => ({ type: 'object', additionalProperties: false, required
 // 用户口头提了要求以后，问一句：有没有要长久记住的。`terms.mjs` 和 `manner.mjs` 都用它，和程序里发的一样。
 export const LEARN = obj({
   terms: { type: 'array', items: obj({ chinese: str, english: str }) },
-  wish: obj({ text: str, lasting: { type: 'boolean' }, reader: { type: 'string', enum: ['coworker', 'client', 'opensource', 'public', 'everyone'] }, same_as: int, overturns: int }),
+  wish: obj({ text: str, lasting: { type: 'boolean' }, reader: { type: 'string', enum: ['coworker', 'agent', 'client', 'opensource', 'public', 'everyone'] }, same_as: int, overturns: int }),
 })
 export const toLearn = c => `<audience>${c.reader ?? 'coworker'}</audience>\n<source>\n${c.source}\n</source>\n<english>\n${c.english}\n</english>\n<earlier>\n${(c.earlier ?? []).map((w, i) => `${i + 1}. ${w}`).join('\n')}\n</earlier>\n<notes>\n${c.note}\n</notes>`
 // 最多同时跑 width 个

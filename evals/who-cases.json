@@ -50,5 +50,15 @@
 {"usual": "开源社区", "zh": "感谢各位贡献者，这一版合并了三十多个 PR", "who": ["", "贡献者"], "new": true},
 {"usual": "所有人", "zh": "你下午把周报发我", "who": ["同事", "下属"], "new": true},
 {"usual": "同事", "zh": "快递放门口就行，谢谢", "who": ["快递员", "快递小哥"], "new": true},
-{"usual": "同事", "zh": "我跟房东说好了，下周搬", "who": [""], "new": true}
+{"usual": "同事", "zh": "我跟房东说好了，下周搬", "who": [""], "new": true},
+{"usual": "agent", "zh": "把登录页的按钮改成蓝色，别的不要动", "who": [""], "new": true},
+{"usual": "agent", "zh": "先别改，告诉我为什么会报这个错", "who": [""], "new": true},
+{"usual": "agent", "zh": "你他妈又改错了，退回去", "who": [""], "new": true},
+{"usual": "agent", "zh": "兄弟，还是不行啊，你再看看", "who": [""], "new": true},
+{"usual": "agent", "zh": "用户说导出的表格打不开，你查一下", "who": [""], "new": true},
+{"usual": "agent", "zh": "王总，方案改好了，您有空看一下", "who": ["王总"], "new": true},
+{"usual": "agent", "zh": "张姐，我今天请半天假，下午不在", "who": ["张姐"], "new": true},
+{"usual": "同事", "zh": "说给 Claude Code：把测试跑一遍，挂了的列出来", "who": ["agent", "Claude Code"], "told": true, "new": true},
+{"usual": "同事", "zh": "跟 agent 说，只改样式，不要动接口", "who": ["agent"], "told": true, "new": true},
+{"usual": "同事", "zh": "把 @src/api/user.ts 里的重试去掉，改完跑一下 npm test", "who": ["agent", ""], "new": true}
 ]

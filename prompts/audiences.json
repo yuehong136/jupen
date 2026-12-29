@@ -9,6 +9,7 @@
     "同事": "A coworker, in a work chat or email.",
     "客户": "A client, in a message or email.",
     "开源社区": "People on a GitHub project, in an issue, pull request or review.",
-    "公开发帖": "The public, in a social post, comment or product update."
+    "公开发帖": "The public, in a social post, comment or product update.",
+    "agent": "A coding agent such as Claude Code, Codex or Cursor, in its prompt box."
   }
 }

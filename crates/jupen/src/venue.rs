@@ -8,13 +8,16 @@ use crate::reader::Reader;
 /// 标题里隔开各段的符号，两边都有空格才算。
 const BREAKS: [&str; 7] = [" - ", " – ", " — ", " | ", " · ", " • ", " / "];
 /// 一看就知道多半写给谁的网站。公司自己搭的 GitLab 不算，里面是同事。
-const SITES: [(&str, &str, &str); 6] = [
+const SITES: [(&str, &str, &str); 9] = [
     ("github", "github", "opensource"),
     ("gmail", "gmail", "client"),
     ("outlook", "outlook", "client"),
     ("x", "x", "public"),
     ("reddit", "reddit", "public"),
     ("hackernews", "hackernews", "public"),
+    ("claude", "claude", "agent"),
+    ("chatgpt", "chatgpt", "agent"),
+    ("codex", "codex", "agent"),
 ];
 
 #[derive(Clone, Debug, Default, PartialEq)]

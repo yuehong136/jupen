@@ -1611,8 +1611,9 @@ mod tests {
         s.take(Step::Final("Let's hold off".into()));
         let before = s.english.clone();
         let Todo::Address(who, Some(task)) = s.press(Press::Reader) else { panic!() };
-        assert_eq!((who.id(), task.english, task.unsettled), ("client", Some(before.clone()), true));
+        assert_eq!((who.id(), task.english, task.unsettled), ("agent", Some(before.clone()), true));
         assert_eq!(s.phase, Phase::Revising);
+        s.press(Press::Reader);
         let Todo::Address(who, Some(task)) = s.press(Press::Reader) else { panic!() };
         assert_eq!((who.id(), task.notes.len()), ("opensource", 1), "连着换只留最后一条要求");
         assert_eq!(task.reader.as_ref().map(Reader::id), Some("opensource"));
@@ -1620,7 +1621,7 @@ mod tests {
         // 还在打字时，只换对象，不急着写。
         s.compose();
         assert_eq!(s.press(Press::Reader), Todo::Address(Reader::from_id("opensource+source").unwrap(), None));
-        assert_eq!(s.press(Press::Reader), Todo::Address((&AUDIENCES[3]).into(), None));
+        assert_eq!(s.press(Press::Reader), Todo::Address((&AUDIENCES[4]).into(), None));
         assert_eq!(s.press(Press::Reader), Todo::Address((&AUDIENCES[0]).into(), None));
         // 看对方的话时没有“说给谁”。
         s.read("Hello there".into());

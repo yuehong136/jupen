@@ -38,7 +38,7 @@ jupen write --json "这个需求先别急着做，等我跟老板对一下再说
 jupen write --json --to 王总 --re "When can you send the quote?" "下周三给"
 ```
 
-- `--to` is who will read it: `coworker`, `client`, `opensource`, `public`, or any name. Leave it out and Jupen works it out from the text.
+- `--to` is who will read it: `coworker`, `agent` (a coding agent such as Claude Code), `client`, `opensource`, `public`, or any name. Leave it out and Jupen works it out from the text.
 - Some open source projects ask people who translate with AI to post their own words too. If the project has an AI policy, follow it. Most that ask want the Chinese first, then the English under it as a quote (`> `).
 - `--re` is the message being answered. Pass it whenever you have it.
 - `--note` is a wish for this one message, such as `语气软一点`.

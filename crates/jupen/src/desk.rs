@@ -27,6 +27,7 @@ use crate::hotkeys::{Heard, Hold, Hotkeys};
 use crate::install;
 use crate::live::{Act, Watcher};
 use crate::pen::{DEMO_MINE, DEMO_TEACH, Lesson, Pen, Trouble};
+use crate::reader::{AGENT, EVERYONE};
 use crate::recent::{self, Recent, Talk};
 use crate::samples::{self, Unfit};
 use crate::settings::{Change, Link, Settings};
@@ -517,7 +518,7 @@ impl Desk {
             other => other,
         };
         self.habits.reload();
-        let (venue, reader) = self.habits.reader(&target.app, &target.title());
+        let (venue, reader) = self.habits.reader(&target.app, &target.title(), target.kind == Kind::Terminal);
         let reader = reader.unwrap_or_else(|| self.setup.audience.into());
         let (source, usual, people) = (passage.text.clone(), reader.clone(), self.habits.people());
         let capture = Capture {
@@ -654,7 +655,7 @@ impl Desk {
         if self.habits.reload() {
             self.show_habits();
         }
-        let (venue, reader) = self.habits.reader(&capture.target.app, &capture.target.title());
+        let (venue, reader) = self.habits.reader(&capture.target.app, &capture.target.title(), capture.target.kind == Kind::Terminal);
         let reader = reader.unwrap_or_else(|| self.setup.audience.into());
         self.open = Some(Open {
             capture,
@@ -1041,10 +1042,12 @@ impl Desk {
     fn write_like(&mut self, text: &str, said: &str) {
         let usual = || {
             let target = &self.open.as_ref()?.capture.target;
-            self.habits.reader(&target.app, &target.title()).1
+            self.habits.reader(&target.app, &target.title(), target.kind == Kind::Terminal).1
         };
         let who = samples::meant_for(said, &self.habits.people())
             .unwrap_or_else(|| usual().unwrap_or_else(|| self.setup.audience.into()).id().to_owned());
+        // agent 不看口气，记在它名下就白教了。
+        let who = if who == AGENT { EVERYONE.to_owned() } else { who };
         match self.keep_sample(&who, text) {
             Ok(()) => self.remember(true, Vec::new(), vec![samples::kept(&who)]),
             Err(why) => self.change(move |slip| {

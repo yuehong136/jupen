@@ -29,7 +29,7 @@ Usage:
 Text comes from the argument, or from stdin when it is missing or `-`.
 
   write    Chinese in, English out. Marks what it had to guess.
-             --to WHO     coworker, client, opensource, public, or any name (王总).
+             --to WHO     coworker, agent, client, opensource, public, or any name (王总).
                           Left out: guessed from the text, else your usual reader.
              --re TEXT    the message you are replying to
              --note TEXT  a wish for this one, e.g. 语气软一点

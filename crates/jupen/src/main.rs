@@ -929,6 +929,21 @@ const SLIP_SCENES: &[(&str, fn(&mut slip::Slip))] = &[
         scene(s, 4);
         s.reader = reader::Reader { guessed: true, ..reader::Reader::named("王总", "").unwrap_or_default() };
     }),
+    ("agent", |s| {
+        use slip::Step;
+        let (source, english) = (
+            "标题栏的阴影去掉，按钮文字改成“保存”，别的不要动",
+            "1. Remove the shadow from the title bar.\n2. Change the button text to \"保存\".\nDon't change anything else.",
+        );
+        s.frame.height = 420.0;
+        s.begin(source.into());
+        s.reader = reader::Reader { guessed: true, ..reader::Reader::from_id(reader::AGENT).unwrap_or_default() };
+        let heard = "1. 去掉标题栏的阴影。2. 把按钮文字改成“保存”。其他都不要改。";
+        for step in [Step::Final(english.into()), Step::Back { english: english.into(), chinese: heard.into() }, Step::Guesses(Vec::new())]
+        {
+            s.take(step);
+        }
+    }),
     ("reader-said", |s| {
         typed(s, "跟投资人说，这个月现金流转正了");
         s.reader = reader::Reader::named("投资人", "头一次联系").unwrap_or_default();
