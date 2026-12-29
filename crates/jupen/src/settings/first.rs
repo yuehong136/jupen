@@ -106,6 +106,14 @@ pub(super) fn view(s: &Settings, stage: Stage, ink: &Ink) -> El {
                 bar.child(say(t!("first.close").into())).child(button(t!("first.go"), "Enter", true).on_press(
                     |s: &mut Settings, tx: &mut Tx| {
                         s.started();
+                        // Mac 上只差允许这一步了，直接带过去，旁边有纸条指路。
+                        if cfg!(target_os = "macos") {
+                            thread::spawn(|| {
+                                if !platform::allowed() {
+                                    crate::open_access_page();
+                                }
+                            });
+                        }
                         tx.close_window();
                     },
                 ))

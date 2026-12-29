@@ -65,8 +65,7 @@
   "main.allowed": "Jupen is ready",
   "main.allowed_more": "Go back to the app you were in and it picks up where you left off",
   "main.left": "Jupen wasn’t allowed to control the keyboard, so translations go on the clipboard for you to paste. Changed your mind? Reopen Jupen and choose Allow",
-  "main.ask": "One more step: turn on Jupen in System Settings → Privacy & Security → Accessibility, so it can read what you select and write the translation back. Already on? Turn it off and on again",
-  "main.ask_apps": "One more step: in System Settings → Privacy & Security → System & App Protection Override, click + and add Jupen, so it can read what you select. You can choose just the apps you write in, set to At Any Time. Already there? Remove it and add it again",
+  "main.ask": "One more step: allow Jupen in System Settings, so it can read what you select and write the translation back. A note next to that window shows where to click",
   "paste.admin": "That’s an admin key, and it can’t write text. Create a regular one",
   "paste.claude": "Claude keys can’t be used directly yet. Its models work through OpenRouter",
   "trouble.bad_key": "That key doesn’t work. Try another",
@@ -417,5 +416,6 @@
   "guide.add": "Add {{app}} and set it to At Any Time",
   "guide.done": "Click Done",
   "guide.after": "Once it’s allowed, this note puts itself away.",
+  "guide.stale": "If Jupen is already listed but doesn’t work, remove it first.",
   "guide.back": "Go back to your app, select some Chinese, and press {{key}}."
 }

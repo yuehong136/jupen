@@ -135,8 +135,14 @@ fn show(paper: &OverlayHandle<Guide>, window: [f64; 4]) {
     });
 }
 
-/// 放在那扇窗的外面，先右边，再左边；两边都不够宽，就靠着屏幕宽的那一边。返回哪块屏幕，和在那块屏幕上的位置。
+/// 放在那扇窗的外面，先右边，再左边。小屏幕上两边都不够宽，就盖住窗口左侧那一栏：要点的按钮都在右边。
+/// 返回哪块屏幕，和在那块屏幕上的位置。
 fn beside(window: [f64; 4], screens: &[[f64; 4]]) -> Option<(usize, f32, f32)> {
+    const GAP: f64 = 14.0;
+    const MARGIN: f64 = 8.0;
+    /// 系统设置左侧那一栏多宽。
+    const LIST: f64 = 205.0;
+
     let [left, top, width, height] = window;
     // 窗口可能跨着两块屏幕，也可能大半拖到了外面，看它在哪块上露得多。
     let shared = |s: &[f64; 4]| {
@@ -148,22 +154,20 @@ fn beside(window: [f64; 4], screens: &[[f64; 4]]) -> Option<(usize, f32, f32)> {
         return None;
     }
     let [x, y, wide, high] = screens[at];
-    let (w, h) = (f64::from(SIZE.0), f64::from(SIZE.1));
-    // 影子的边可以叠在窗口上，看着就挨得近一点。
-    let near = f64::from(EDGE) - 14.0;
-    let (right, before) = (left + width - near, left - w + near);
-    let on = if right + w <= x + wide {
+    // 只算纸，四周的影子伸出屏幕没关系。
+    let edge = f64::from(EDGE);
+    let paper = f64::from(SIZE.0) - edge * 2.0;
+    let (right, before) = (left + width + GAP, left - GAP - paper);
+    let on = if right + paper + MARGIN <= x + wide {
         right
-    } else if before >= x {
+    } else if before >= x + MARGIN {
         before
-    } else if x + wide - (left + width) >= left - x {
-        x + wide - w
     } else {
-        x
+        (left + LIST - paper).clamp(x + MARGIN, x + wide - MARGIN - paper)
     };
     // 名单在窗口的上半截，纸条和它平着放。
-    let down = (top + 60.0).clamp(y, (y + high - h).max(y));
-    Some((at, (on - x) as f32, (down - y) as f32))
+    let down = (top + 60.0).clamp(y, (y + high - f64::from(SIZE.1)).max(y));
+    Some((at, (on - edge - x) as f32, (down - y) as f32))
 }
 
 pub fn view(s: &Guide, cx: &mut Cx<Guide>) -> El {
@@ -206,8 +210,8 @@ fn steps(ask: &Ask, ink: &Ink) -> Vec<El> {
         row().key(format!("step-{at}")).w_full().gap(12.0).child(number(at).mt(1.0)).child(words)
     };
     let list = col().w_full().gap(10.0).children(ask.steps().into_iter().enumerate().map(one));
-    let after =
-        text(t!("guide.after")).font(TextStyle { line_height: 20.0, ..TextStyle::new(13.0, 400.0) }).color(ink.mute).w_full().wrap();
+    let after = if *ask == Ask::Add { t!("guide.stale") } else { t!("guide.after") };
+    let after = text(after).font(TextStyle { line_height: 20.0, ..TextStyle::new(13.0, 400.0) }).color(ink.mute).w_full().wrap();
     vec![title(t!("guide.title"), ink), list, after]
 }
 
@@ -222,15 +226,23 @@ mod tests {
 
     const SCREEN: [f64; 4] = [0.0, 0.0, 1440.0, 900.0];
 
+    /// 纸从哪里到哪里，不算影子。
+    fn paper(window: [f64; 4], screen: [f64; 4]) -> (f64, f64) {
+        let (_, x, _) = beside(window, &[screen]).unwrap();
+        (f64::from(x + EDGE), f64::from(x + SIZE.0 - EDGE))
+    }
+
     #[test]
     fn the_guide_stays_off_the_buttons_it_talks_about() {
-        let covers = |window: [f64; 4]| {
-            let (_, x, _) = beside(window, &[SCREEN]).unwrap();
-            let (paper, over) = (f64::from(x + EDGE), f64::from(x + SIZE.0 - EDGE));
-            paper < window[0] + window[2] && over > window[0]
-        };
-        assert!(!covers([100.0, 80.0, 720.0, 600.0]), "右边放得下");
-        assert!(!covers([700.0, 80.0, 720.0, 600.0]), "右边放不下就放左边");
+        for window in [[100.0, 80.0, 715.0, 600.0], [700.0, 80.0, 715.0, 600.0], [362.0, 80.0, 715.0, 600.0]] {
+            let (from, to) = paper(window, SCREEN);
+            assert!(from >= window[0] + window[2] || to <= window[0], "{window:?} 旁边放得下，却盖住了窗口：{from} 到 {to}");
+        }
+        // 屏幕小，两边都放不下。开关和加号在右边，得看得见。
+        for left in [0.0, 154.0, 309.0] {
+            let (_, to) = paper([left, 53.0, 715.0, 625.0], [0.0, 0.0, 1024.0, 768.0]);
+            assert!(to <= left + 715.0 / 2.0, "窗口在 {left}，纸条到了 {to}，盖住了开关");
+        }
     }
 
     #[test]
@@ -239,7 +251,7 @@ mod tests {
         for window in [[360.0, 40.0, 720.0, 850.0], [0.0, 700.0, 1440.0, 900.0], [2000.0, 500.0, 720.0, 600.0]] {
             let (at, x, y) = beside(window, &[SCREEN, second]).unwrap();
             let screen = [SCREEN, second][at];
-            assert!(x >= 0.0 && f64::from(x + SIZE.0) <= screen[2], "{window:?} 横着出去了：{x}");
+            assert!(x + EDGE >= 0.0 && f64::from(x + SIZE.0 - EDGE) <= screen[2], "{window:?} 横着出去了：{x}");
             assert!(y >= 0.0 && f64::from(y + SIZE.1) <= screen[3], "{window:?} 竖着出去了：{y}");
         }
         assert_eq!(beside([5000.0, 0.0, 10.0, 10.0], &[SCREEN]), None, "不在任何一块屏幕上");

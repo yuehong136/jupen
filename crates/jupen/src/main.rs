@@ -553,8 +553,7 @@ pub(crate) fn ask_to_be_allowed(window: &rune::AppHandle<settings::Settings>) {
         allowed::note();
         return;
     }
-    let missing = if platform::by_app() { t!("main.ask_apps") } else { t!("main.ask") };
-    window.update(move |settings, _| settings.missing = Some(missing));
+    window.update(|settings, _| settings.missing = Some(t!("main.ask")));
     window.open();
     let waiting = WAITING.swap(true, Ordering::Relaxed);
     #[cfg(target_os = "macos")]
@@ -667,7 +666,7 @@ const WINDOW_SCENES: &[(&str, fn(&mut settings::Settings))] = &[
     ("recording", |s| s.scene_recording()),
     ("ask", |s| {
         s.found(None);
-        s.missing = Some(t!("main.ask_apps"));
+        s.missing = Some(t!("main.ask"));
     }),
     ("trouble", |s| s.link = settings::Link::Trouble(pen::Trouble::NoMoney)),
     ("forget", |s| s.link = settings::Link::Forgetting),
