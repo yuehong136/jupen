@@ -47,9 +47,12 @@ const WHO: [&str; 18] =
 /// 邮件软件里，没改过之前先当成写给客户。
 const MAIL: [&str; 5] = ["outlook", "olk", "hxoutlook", "thunderbird", "foxmail"];
 /// 整个软件就是用来跟 agent 说话的，没改过之前先当成写给它。VS Code 里还写文档和注释，不替用户猜。
-const AGENTS: [&str; 20] = [
+/// 前一半是程序名，只看第一个词：Trae CN、Antigravity IDE 都算，Grok Build 是改名后的 Cursor，Devin 是改名后的 Windsurf。后一半是 Mac 上的标识。
+const AGENTS: [&str; 30] = [
     "cursor",
+    "grok",
     "windsurf",
+    "devin",
     "claude",
     "codex",
     "chatgpt",
@@ -58,16 +61,24 @@ const AGENTS: [&str; 20] = [
     "trae",
     "opencode",
     "conductor",
+    "codebuddy",
+    "qoder",
     "com.todesktop.230313mzl4w4u92",
     "com.exafunction.windsurf",
     "com.anthropic.claudefordesktop",
     "com.openai.codex",
     "com.openai.chat",
     "com.google.antigravity",
+    "com.google.antigravity-ide",
     "dev.kiro.desktop",
     "com.trae.app",
+    "cn.trae.app",
     "ai.opencode.desktop",
     "com.conductor.app",
+    "com.tencent.codebuddy",
+    "com.tencent.codebuddycn",
+    "com.qoder.app",
+    "com.qodercn.app",
 ];
 /// 按 Tab 换人时最多带上这么多个，再多就不如直接说。
 const MOST_PEOPLE: usize = 6;
@@ -322,7 +333,7 @@ impl Habits {
         let picked = self.readers.iter().find(|(name, _)| *name == key).and_then(|(_, id)| self.who(id));
         let by_app = || match app {
             _ if MAIL.contains(&app) => Some("client".into()),
-            _ if terminal || AGENTS.contains(&app) => Some(AGENT.into()),
+            _ if terminal || app.split(' ').next().is_some_and(|name| AGENTS.contains(&name)) => Some(AGENT.into()),
             _ => None,
         };
         let likely = likely.or_else(by_app);
@@ -791,6 +802,8 @@ mod tests {
         assert_eq!(at(&habits, "windowsterminal", "✳ Fix login", true), guessed);
         assert_eq!(at(&habits, "cursor", "login.tsx - portal - Cursor", false), guessed);
         assert_eq!(at(&habits, "com.anthropic.claudefordesktop", "Claude", false), guessed);
+        assert_eq!(at(&habits, "grok build", "login.tsx - portal", false), guessed, "Cursor 改名以后");
+        assert_eq!(at(&habits, "trae cn", "login.tsx - portal", false), guessed);
         assert_eq!(at(&habits, "chrome", "Claude - Google Chrome", false), guessed);
         assert_eq!(at(&habits, "code", "README.md - jupen - Visual Studio Code", false), None, "里面还写文档，不替用户猜");
         assert_eq!(at(&habits, "chrome", "How Claude works - Blog - Google Chrome", false), None);
