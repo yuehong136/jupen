@@ -492,7 +492,8 @@ fn bar(s: &Slip) -> El {
     };
     let status = bar_text(s.status()).role("status").px(8.0).min_w(0.0).shrink_by(1.0);
     // 没办成的事要说全，一行放不下就折行，不能省略成半句。
-    let whole = matches!(s.phase, Phase::Told { .. }) || matches!(s.aside, Some(Aside::Trouble(_) | Aside::Locked { .. }));
+    let whole =
+        matches!(s.phase, Phase::Told { .. }) || matches!(s.aside, Some(Aside::Trouble(_) | Aside::Locked { .. } | Aside::Unfit(_)));
     let mut status = if whole { status.wrap().py(6.0) } else { status.truncate() };
     // 这两句里有用户自己的词，可能很长，不能把“写入”挤出去。
     if matches!(s.aside, Some(Aside::Offer(_) | Aside::Learned(_))) {

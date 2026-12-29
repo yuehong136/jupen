@@ -11,6 +11,7 @@ use crate::frame::Frame;
 use crate::habits::{Habits, Pair};
 use crate::pen::Trouble;
 use crate::reader::Reader;
+use crate::samples::{self, Unfit};
 use crate::setup::{self, AUDIENCES};
 
 /// 一处 AI 替用户做的判断。
@@ -63,6 +64,8 @@ pub struct Task {
     pub terms: Vec<Pair>,
     /// 记住的要求：写给这个人时，话要写成什么样。
     pub manners: Vec<String>,
+    /// 用户自己写给这类人的英文，照着它的口气写。
+    pub samples: Vec<String>,
     /// 用户还在一下一下地换，等停下来再写。
     pub unsettled: bool,
     /// 边打边译：用户没开口要，能省的先省，细看时再补。
@@ -80,6 +83,8 @@ impl Task {
         // 只改一处时，别的字不能跟着变，所以不提那些要求。
         if !self.reading && (self.english.is_none() || self.refine || self.unsettled) {
             self.manners = habits.manners(&reader);
+            // 精修只改不对的地方，口气早就定了。
+            self.samples = if self.refine { Vec::new() } else { habits.samples_for(&reader) };
         }
         if !self.reading && !self.refine && !self.unsettled {
             self.habits = Arc::new(habits.clone());
@@ -151,6 +156,8 @@ pub enum Aside {
     },
     /// 记住了一条。
     Learned(String),
+    /// 选中的这段不能当口气的样子。
+    Unfit(Unfit),
     /// 同样的改法来了第二次，问问以后是不是都这样。
     Offer(String),
     /// 精修完了，改了这么多处。
@@ -257,6 +264,11 @@ pub enum Todo {
     Offered,
     /// 用户说以后都这样。
     Keep,
+    /// 选中的是用户自己写的英文，以后照这个口气写。`said`：原话，里面可能说了是给谁的。
+    LikeThis {
+        text: String,
+        said: String,
+    },
     /// 没写成，只剩墨条上的一句话：占着的按键都还给用户。
     Stuck,
     Close,
@@ -438,6 +450,7 @@ impl Slip {
             habits: Arc::default(),
             terms: Vec::new(),
             manners: Vec::new(),
+            samples: Vec::new(),
             unsettled: false,
             live: false,
             mending: false,
@@ -681,6 +694,9 @@ impl Slip {
     fn ahead(&self) -> Todo {
         let Some(Ear { ended: true, words, .. }) = &self.ear else { return Todo::Nothing };
         let words = words.trim();
+        if self.reading && samples::teaches(words) {
+            return Todo::Nothing;
+        }
         // 每句只在说完整时写一次。不看标点的话，一句要白写四五次。
         if !words.ends_with(['。', '？', '！', '…', '.', '?', '!']) {
             return Todo::Nothing;
@@ -717,6 +733,9 @@ impl Slip {
             self.queued = false;
             self.aside = Some(Aside::Silence);
             return Todo::Nothing;
+        }
+        if self.reading && samples::teaches(&words) {
+            return Todo::LikeThis { text: self.source.clone(), said: words };
         }
         if self.reading {
             // 看懂了，说说怎么回。
@@ -1023,6 +1042,7 @@ impl Slip {
             Some(Aside::Silence) => return t!("slip.silence").into(),
             Some(Aside::Learned(what)) => return t!("slip.learned", what = what),
             Some(Aside::Offer(what)) => return what.clone(),
+            Some(Aside::Unfit(why)) => return why.say().into(),
             Some(Aside::Checked(0)) => return t!("slip.checked_none").into(),
             Some(Aside::Checked(n)) => return tn!("slip.checked", *n),
             Some(Aside::Unmarked) if self.reading => return t!("slip.unmarked_read").into(),
@@ -1505,6 +1525,20 @@ mod tests {
         s.typing.text = "可以".into();
         let Todo::Translate(task) = s.press(Press::Enter) else { panic!() };
         assert_eq!(task.replying_to.as_deref(), Some("Could we revisit this?"));
+    }
+
+    #[test]
+    fn showing_my_own_english_teaches_the_voice_and_starts_no_reply() {
+        let mine = "hey, quick one - can you take a look at the PR when you get a sec?";
+        let mut s = slip();
+        s.read(mine.into());
+        s.take(Step::Final("嗨，有空看下这个 PR？".into()));
+        s.hear(Voice::Start);
+        s.hear(Voice::Words("以后照这个写。".into()));
+        assert_eq!(s.hear(Voice::Ended), Todo::Nothing, "不会先悄悄写一封回信");
+        let Todo::LikeThis { text, said } = s.hear(Voice::Done("以后照这个写。".into())) else { panic!("没认出来") };
+        assert_eq!((text.as_str(), said.as_str()), (mine, "以后照这个写。"));
+        assert!(s.reading && s.replying_to.is_none());
     }
 
     #[test]

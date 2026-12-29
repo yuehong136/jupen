@@ -66,7 +66,7 @@ Your agent can write English for you. It does not know that 埋点 is “event t
 $ jupen write --to 王总 --json "报价下周三给您"
 {
   "back": "我下周三把报价发给你。",
-  "english": "I’ll send you the quote next Wednesday.",
+  "english": "I'll send you the quote next Wednesday.",
   "guesses": [],
   "question": null,
   "to": {

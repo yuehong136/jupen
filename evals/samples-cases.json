@@ -1,0 +1,33 @@
+{
+  "about": "英文不是母语的人写的样子：口气要学，语病不能学。样例和中文都是自己编的，不是谁的真话。",
+  "writers": [
+    {
+      "reader": "同事",
+      "samples": [
+        "Hi all, I already fix the login bug yesterday. Please help to check it on staging, if have any problem just ping me :)",
+        "Sorry for late reply, I was in a meeting whole afternoon. The report is ready now, I put it in the shared folder.",
+        "No worry, take your time. I think we can discuss about it tomorrow, it is not very urgent.",
+        "Just a small reminder, the design need to be confirm before Friday, otherwise we can not catch the release."
+      ],
+      "sources": ["这个接口我改好了，你有空测一下，有问题随时找我", "周五的会改到下周一了，时间不变", "数据我还没跑完，今天下班前给你", "这个方案我觉得风险有点大，要不要先小范围试一下"]
+    },
+    {
+      "reader": "客户",
+      "samples": [
+        "Dear Mr. Smith, thank you for your kindly reply. We have received your order and will arrange the production as soon as possible.",
+        "Attached please find the updated quotation. If you have any question, please feel free to contact with me.",
+        "We are very sorry for the inconvenience brought to you. Our engineer is checking the reason and will give you the feedback in today."
+      ],
+      "sources": ["样品今天寄出了，单号稍后发您", "这个交期比较紧，我们尽量赶，不敢保证", "报价已经是最低了，量大的话可以再谈", "发票开好了，麻烦您确认一下抬头"]
+    },
+    {
+      "reader": "开源社区",
+      "samples": [
+        "Thanks for the report! I can reproduce it in my side. It seems the parser didn't handle the empty line, will fix it soon.",
+        "I don't think this is a bug, it's by design. But the doc is really confusing, PR is welcome!",
+        "Please provide a minimal repro, or I can't do anything for this."
+      ],
+      "sources": ["这个问题已经在 main 上修了，下个版本发", "能不能补一个测试？没有测试我不太敢合", "感谢 PR，不过这个功能不打算做，太小众了", "你用的是哪个版本？老版本确实有这个问题"]
+    }
+  ]
+}

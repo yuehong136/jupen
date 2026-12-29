@@ -30,6 +30,7 @@ use crate::{brand, install, logo, tray, vault};
 pub mod first;
 mod key;
 mod prompts;
+mod samples;
 mod who;
 
 pub const SIZE: (f32, f32) = (640.0, 690.0);
@@ -62,6 +63,13 @@ pub enum Change {
     DropManner(String),
     /// 不再记着这个人。
     DropPerson(String),
+    /// 写给 `reader` 时，照着用户自己写的这段的口气。
+    LikeThis {
+        reader: String,
+        text: String,
+    },
+    /// 不再照着这段写。
+    DropSample(String),
     /// 在这个软件里打开或关掉边打边译。
     Live(Pair, bool),
 }
@@ -156,6 +164,10 @@ pub struct Settings {
     pub manners: Vec<Pair>,
     /// 说给过谁。
     pub people: Vec<Reader>,
+    /// 用户自己写过的英文：（写给谁，那段英文）。
+    pub samples: Vec<Pair>,
+    /// 正在教它一段。
+    teaching: Option<samples::Teaching>,
     pub terms_file: Option<PathBuf>,
     /// 在哪些软件里边打边译，和最近用过、还没打开的：（程序名，给人看的名字）。
     pub live: Vec<Pair>,
@@ -221,6 +233,8 @@ impl Settings {
             terms: Vec::new(),
             manners: Vec::new(),
             people: Vec::new(),
+            samples: Vec::new(),
+            teaching: None,
             terms_file: None,
             live: Vec::new(),
             nearby: Vec::new(),
@@ -335,6 +349,7 @@ impl Settings {
         }
         let Some(me) = self.me.clone() else { return };
         let (now, setup) = (self.turn.clone(), self.setup);
+        let samples = crate::samples::pick(&self.samples, setup.audience.id());
         thread::spawn(move || {
             let hand = &mut |step: Step| {
                 if now.load(Ordering::SeqCst) != turn {
@@ -361,7 +376,7 @@ impl Settings {
                 });
                 true
             };
-            pen.write(&Task { source, ..Task::default() }, setup, hand);
+            pen.write(&Task { source, samples, ..Task::default() }, setup, hand);
         });
     }
 
@@ -558,6 +573,10 @@ pub fn view(s: &Settings, cx: &mut Cx<Settings>) -> El {
     .children(s.open.map(|blank| choices(s, blank)))
     .children(s.moving.then(|| risen(who::view(s))))
     .children(s.editing.as_ref().map(|editing| risen(prompts::view(editing))))
+    .children(s.teaching.as_ref().map(|teaching| {
+        let service = s.setup.service;
+        risen(samples::view(teaching, (!service.is_local()).then(|| service.host())))
+    }))
 }
 
 /// `lights`：Mac 窗口左上角那三个按钮占到哪里。别的系统上是 0。
@@ -966,7 +985,7 @@ fn sheet(s: &Settings, ink: &Ink) -> El {
 /// 记住的译法和要求。没有时，教用户怎么让它记住。
 fn terms(s: &Settings, ink: &Ink) -> El {
     let say = |words: String| text(words).font(FINE).color(ink.mute);
-    let none = s.terms.is_empty() && s.manners.is_empty() && s.people.is_empty();
+    let none = s.terms.is_empty() && s.manners.is_empty() && s.people.is_empty() && s.samples.is_empty();
     let lead = match (none, s.setup.service.hears()) {
         (false, _) => t!("settings.kept").to_owned(),
         (true, true) => t!("settings.teach", key = s.setup.hotkey),
@@ -1006,7 +1025,8 @@ fn terms(s: &Settings, ink: &Ink) -> El {
     let terms = s.terms.iter().rev().take(MOST_TERMS);
     let terms = terms.map(|(chinese, english)| one(chinese, format!("{chinese} → {english}"), Change::Forget));
     let people = s.people.iter().map(|who| one(&who.name, who.describe(), Change::DropPerson));
-    let shown: Vec<El> = people.chain(manners).chain(terms).collect();
+    let voices = s.samples.iter().rev().map(|(who, text)| one(text, voice(who, text), Change::DropSample));
+    let shown: Vec<El> = people.chain(voices).chain(manners).chain(terms).collect();
     let more = s.terms.len().saturating_sub(MOST_TERMS);
     let file = s.terms_file.is_some().then(|| {
         el().key("terms-file")
@@ -1046,6 +1066,23 @@ fn terms(s: &Settings, ink: &Ink) -> El {
         .children(shown)
         .children(lots)
         .children(file)
+        .children(s.setup.is_english().then(|| {
+            el().key("teach")
+                .hit()
+                .role("button")
+                .focusable(true)
+                .focus_ring(2.0, 0.0, ink.text)
+                .px(6.0)
+                .radius(8.0)
+                .hover_fill(ink.line.alpha(0.45))
+                .on_press(|s: &mut Settings| s.teach_voice())
+                .child(text(t!("samples.title")).font(FINE).color(ink.text))
+        }))
+}
+
+/// `写给同事：“hey, quick one…”`
+fn voice(who: &str, text: &str) -> String {
+    t!("samples.chip", whose = crate::samples::whose(who), opening = crate::samples::opening(text))
 }
 
 /// 边打边译：一个软件一个开关。实心的开着，虚的点一下就打开。
@@ -1240,6 +1277,8 @@ mod tests {
                     Change::Forget(chinese) => format!("忘掉：{chinese}"),
                     Change::DropManner(key) => format!("不再要求：{key}"),
                     Change::DropPerson(name) => format!("不再记着：{name}"),
+                    Change::LikeThis { reader, text } => format!("照这个写给 {reader}：{text}"),
+                    Change::DropSample(text) => format!("不再照着写：{text}"),
                     Change::Live((app, _), on) => format!("边打边译：{app} {on}"),
                     Change::Recording(on) => format!("等快捷键：{on}"),
                     Change::Hotkey(combo) => format!("换成：{combo}"),
@@ -1293,6 +1332,26 @@ mod tests {
         runtime.pointer_up(x, y);
         runtime.frame(0.1);
         assert_eq!(*told.borrow(), ["忘掉：词8"]);
+    }
+
+    #[test]
+    fn it_learns_my_voice_from_a_message_i_paste() {
+        let (mut runtime, told) = open(|s| s.link = Link::Good);
+        click(&mut runtime, "teach", 1.0);
+        click(&mut runtime, "voice-client", 2.0);
+        runtime.update(|s, _| *s.teaching_now() = TextEdit::new("ok thx"));
+        runtime.frame(3.0);
+        click(&mut runtime, "voice-keep", 4.0);
+        assert!(told.borrow().is_empty() && runtime.state.teaching.is_some(), "太短的不收，也不关掉");
+        let mine = "ok thx, will send the revised quote on Wednesday";
+        runtime.update(|s, _| *s.teaching_now() = TextEdit::new(mine));
+        runtime.frame(5.0);
+        click(&mut runtime, "voice-keep", 6.0);
+        assert!(runtime.state.teaching.is_none());
+        assert_eq!(*told.borrow(), [format!("照这个写给 client：{mine}")]);
+        runtime.frame(7.0);
+        click(&mut runtime, &format!("forget-{mine}"), 8.0);
+        assert_eq!(told.borrow().last().unwrap(), &format!("不再照着写：{mine}"));
     }
 
     #[test]

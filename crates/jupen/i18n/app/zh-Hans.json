@@ -429,5 +429,20 @@
   "guide.done": "点“完成”",
   "guide.after": "允许以后，这张纸条自己收走。",
   "guide.stale": "已经有 Jupen 却不管用，就先移除再加。",
-  "guide.back": "回到刚才的软件，选中中文按 {{key}}。"
+  "guide.back": "回到刚才的软件，选中中文按 {{key}}。",
+  "samples.title": "教它你的口气",
+  "samples.hint": "贴一段你自己写过的英文：发过的消息、邮件、评论都行",
+  "samples.note": "原样存在这台电脑上，写译文时随你的中文一起发给 {{host}}。只学口气，不学内容。",
+  "samples.note_local": "原样存在这台电脑上。只学口气，不学内容。",
+  "samples.anyone": "对谁都这样",
+  "samples.to": "写给{{who}}",
+  "samples.to_anyone": "对谁都这样",
+  "samples.kept": "{{whose}}，照这个口气",
+  "samples.chip": "{{whose}}：“{{opening}}”",
+  "samples.short": "太短了，看不出口气。再长一点",
+  "samples.mixed": "要一段你自己写的英文，别夹中文",
+  "samples.ours": "这是朱批写的，学了会越写越不像你",
+  "samples.unsaved": "没存下来，看看磁盘是不是满了",
+  "habits.file.samples": "# 你自己写过的英文。朱批写给同一类人时，照着它的口气写，不学内容。\n# 每段前面写一行 === 和写给谁：coworker 同事，client 客户，opensource 开源社区，public 所有人，everyone 对谁都这样，别的就写名字。",
+  "cli.samples": "你的口气"
 }

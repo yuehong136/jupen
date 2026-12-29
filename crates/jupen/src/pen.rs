@@ -17,6 +17,7 @@ use ureq::tls::{RootCerts, TlsConfig};
 use crate::ear::Ear;
 use crate::habits::{Pair, Wish};
 use crate::reader::{EVERYONE, Reader};
+use crate::samples;
 use crate::service::{OPENAI, Service};
 use crate::setup::{AUDIENCES, Setup};
 use crate::signin::Plan;
@@ -48,6 +49,7 @@ const DRIFT: &str = include_str!("../../../prompts/drift.md");
 const TERMS: &str = include_str!("../../../prompts/terms.md");
 const MANNER: &str = include_str!("../../../prompts/manner.md");
 const LEARN: &str = include_str!("../../../prompts/learn.md");
+const SAMPLES: &str = include_str!("../../../prompts/samples.md");
 const NOTES: &str = include_str!("../../../prompts/notes.md");
 const WHO: &str = include_str!("../../../prompts/who.md");
 const KNOWN: &str = include_str!("../../../prompts/known.md");
@@ -515,7 +517,7 @@ fn told(instructions: &str, task: &Task) -> String {
     let reply = task.replying_to.is_some().then_some(REPLY);
     let terms = (!task.terms.is_empty()).then_some(TERMS);
     let address = task.own.then_some(ADDRESS);
-    [Some(instructions), spoken, address, notes, reply, terms, manner(task)]
+    [Some(instructions), spoken, address, notes, reply, terms, manner(task), voice(task)]
         .into_iter()
         .flatten()
         .map(str::trim)
@@ -526,6 +528,11 @@ fn told(instructions: &str, task: &Task) -> String {
 /// 说清楚记住的要求怎么用。没有就不提。
 fn manner(task: &Task) -> Option<&'static str> {
     (!task.manners.is_empty()).then_some(MANNER)
+}
+
+/// 说清楚用户自己写的那几段怎么用。初稿和润色都要带：评测里只在润色时给，差了一大截。
+fn voice(task: &Task) -> Option<&'static str> {
+    (!task.samples.is_empty()).then_some(SAMPLES)
 }
 
 /// 从用户的一句话里学到的，往后都用得上。
@@ -667,19 +674,25 @@ fn compose(
     hand: &mut dyn FnMut(Step) -> bool,
 ) -> Result<(), Stop> {
     let task = &mut task.clone();
+    if !setup.is_english() {
+        // 存着的是英文，教不了别的语言怎么说。
+        task.samples.clear();
+    }
+    let tidy = |text: &str| if setup.is_english() { straight(text) } else { text.to_owned() };
     let mut asked = about(task, &reader);
     let wording = wording::now();
     let english = if let Some(before) = &task.english {
         let revise = wording.prompt(Part::Revise);
         let how = if task.refine { REFINE } else { &revise };
         let terms = (!task.terms.is_empty()).then_some(TERMS);
-        let how: Vec<&str> = [Some(how), terms, manner(task)].into_iter().flatten().map(str::trim).collect();
+        let how: Vec<&str> = [Some(how), terms, manner(task), voice(task)].into_iter().flatten().map(str::trim).collect();
         let mut request = request(&how.join("\n\n"), setup, &format!("{}{}\n<english>\n{before}\n</english>", asked, wishes(task)));
         if task.refine {
             request["model"] = json!(REFINER);
             request["reasoning"] = json!({ "effort": "medium" });
         }
         let revised = line.ask(&request, &mut |_| true)?;
+        let revised = tidy(&revised);
         if revised.is_empty() {
             return Err(Stop::Broken(Trouble::CutOff));
         }
@@ -699,8 +712,9 @@ fn compose(
                 met = Some(who.clone());
                 hand(Step::Reader(who));
             }
-            hand(Step::Draft(so_far.to_owned()))
+            hand(Step::Draft(tidy(so_far)))
         })?;
+        let draft = tidy(&draft);
         if draft.is_empty() {
             return Err(Stop::Broken(Trouble::CutOff));
         }
@@ -714,13 +728,14 @@ fn compose(
         if let Some(who) = met {
             // 换了人，口气也换成对他的那一份。
             task.manners = task.habits.manners(who.id());
+            task.samples = if setup.is_english() { task.habits.samples_for(who.id()) } else { Vec::new() };
             reader = who;
             asked = about(task, &reader);
         }
         // 润色没成就用初稿：有得用总比报错强。
         let polish =
             request(&told(&wording.prompt(Part::Polish), task), setup, &format!("{asked}{}\n<draft>\n{draft}\n</draft>", wishes(task)));
-        line.aside(&polish).unwrap_or(draft)
+        line.aside(&polish).map_or(draft, |polished| tidy(&polished))
     };
     if !task.refine || task.english.as_ref() != Some(&english) {
         go_on(hand(Step::Final(english.clone())))?;
@@ -733,7 +748,7 @@ fn compose(
     let meant = asked.clone();
     // 标注和反问只看意思，用不着知道用户喜欢怎么说。
     let asked = format!("{asked}\n<english>\n{english}\n</english>");
-    let task = &Task { manners: Vec::new(), ..task.clone() };
+    let task = &Task { manners: Vec::new(), samples: Vec::new(), ..task.clone() };
     let mut marks = request(&told(ANNOTATE, task), setup, &asked);
     marks["text"] = json!({ "format": { "type": "json_schema", "name": "marks", "strict": true, "schema": schema() } });
     // 用户说过怎么改了，就不再问。
@@ -815,9 +830,15 @@ fn about(task: &Task, reader: &Reader) -> String {
     asked
 }
 
-/// 记住的要求。没有就是空的。
+/// 记住的要求，和用户自己写的那几段。没有就是空的。
 fn wishes(task: &Task) -> String {
-    if task.manners.is_empty() { String::new() } else { format!("\n<manner>\n- {}\n</manner>", task.manners.join("\n- ")) }
+    let manner = if task.manners.is_empty() { String::new() } else { format!("\n<manner>\n- {}\n</manner>", task.manners.join("\n- ")) };
+    manner + &samples::tag(&task.samples)
+}
+
+/// 弯引号换成直的。真人打字打不出弯引号，它是译文最显眼的“AI 味”：30 句里 22 句有。
+fn straight(english: &str) -> String {
+    english.replace(['‘', '’'], "'").replace(['“', '”'], "\"")
 }
 
 fn go_on(wanted: bool) -> Result<(), Stop> {
@@ -1355,6 +1376,20 @@ mod tests {
     }
 
     #[test]
+    fn my_own_words_go_with_both_the_draft_and_the_polish() {
+        let task = Task { samples: vec!["hey, quick one".into()], manners: vec!["短一点".into()], ..Task::default() };
+        let how = told("写", &task);
+        assert!(how.ends_with(SAMPLES.trim()) && how.contains(MANNER.trim()), "{how}");
+        assert!(wishes(&task).ends_with("</manner>\n<voice>\n<message>\nhey, quick one\n</message>\n</voice>"), "{}", wishes(&task));
+        assert_eq!((told("写", &Task::default()).as_str(), wishes(&Task::default()).as_str()), ("写", ""), "没教过就和以前一字不差");
+    }
+
+    #[test]
+    fn quotes_are_the_ones_people_can_type() {
+        assert_eq!(straight("It’s “fine”, isn‘t it"), "It's \"fine\", isn't it");
+    }
+
+    #[test]
     fn a_difference_is_only_pointed_out_when_it_matters() {
         let answer = |matters, heard: &str, meant: &str| {
             astray(&json!({ "difference": "成了保证修好", "heard": heard, "matters": matters, "meant": meant }), "I'll have it fixed")
@@ -1730,6 +1765,37 @@ mod tests {
     }
 
     /// 真的学一次、照着写一次：`OPENAI_API_KEY=… cargo test -p jupen -- --ignored --nocapture learned_and_followed`
+    #[test]
+    #[ignore = "要联网，要花钱"]
+    fn sounds_like_me_for_real() {
+        let pen = Pen::new(std::env::var("OPENAI_API_KEY").unwrap(), OPENAI);
+        let mine = [
+            "hey, quick one - can you take a look at the PR when you get a sec? no rush",
+            "yep, on it. gimme like 10 min",
+            "lol yeah that build is cursed, i'll dig into it tmrw",
+        ];
+        let write = |samples: &[&str]| {
+            let task = Task {
+                source: "这个接口我改好了，你有空测一下，有问题随时找我".into(),
+                samples: samples.iter().map(|text| (*text).to_owned()).collect(),
+                settled: true,
+                ..Task::default()
+            };
+            let mut said = String::new();
+            pen.write(&task, Setup::default(), &mut |step| {
+                if let Step::Draft(text) | Step::Final(text) = &step {
+                    assert!(!text.contains(['‘', '’', '“', '”']), "{text}");
+                    said.clone_from(text);
+                }
+                !matches!(step, Step::Final(_))
+            });
+            said
+        };
+        let (now, own) = (write(&[]), write(&mine));
+        println!("现在：{now}\n照着写：{own}");
+        assert!(!own.is_empty() && own != now && !own.contains("PR") && !own.contains("build"), "只学口气，不学内容：{own}");
+    }
+
     #[test]
     #[ignore = "要联网，要花钱"]
     fn learned_and_followed_for_real() {

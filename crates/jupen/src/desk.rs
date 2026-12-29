@@ -2,6 +2,7 @@
 //!
 //! 这些事都可能要等，所以在自己的线程上做，界面线程只管画。
 
+use std::collections::VecDeque;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
@@ -25,6 +26,7 @@ use crate::hotkeys::{Heard, Hold, Hotkeys};
 use crate::install;
 use crate::live::{Act, Watcher};
 use crate::pen::{Lesson, Pen, Trouble};
+use crate::samples::{self, Unfit};
 use crate::settings::{Change, Link, Settings};
 use crate::setup::{self, Setup};
 use crate::slip::{Aside, Press, Slip, Step, Task, Todo, Voice, has_chinese, is_foreign, with_source};
@@ -51,6 +53,7 @@ const SETTLE: Duration = Duration::from_millis(350);
 const PERMITTING: Duration = Duration::from_secs(300);
 /// 设置页里列出最近用过的这么多个软件，点一下就在里面边打边译。
 const MOST_NEARBY: usize = 5;
+const WRITTEN: usize = 30;
 
 pub enum Event {
     Heard(Heard),
@@ -211,6 +214,8 @@ pub struct Desk {
     pub asked: bool,
     /// 上一句英文，不小心关掉了还找得回来。只在内存里，退出就没了。
     pub last: String,
+    /// 最近写出去的几段，只在内存里：教口气时，认得出哪些是朱批自己写的。
+    pub written: VecDeque<String>,
     /// 上一次收起纸条的时候。
     pub used: Option<Instant>,
     /// 刚换上的新版改了什么。等用户写成一句，顺口说一声。
@@ -325,6 +330,20 @@ impl Desk {
                 }
                 Event::Change(Change::DropPerson(name)) => {
                     if let Err(e) = self.habits.drop_person(&name) {
+                        log!("删不掉：{e}");
+                    }
+                    self.show_habits();
+                }
+                Event::Change(Change::LikeThis { reader, text }) => {
+                    // 设置页自己先查过一遍，这里再查是不是朱批写的。
+                    let refused = self.keep_sample(&reader, &text).err();
+                    self.show_habits();
+                    if let Some(why) = refused {
+                        self.settings.update(move |settings, _| settings.notice = Some(why.say().into()));
+                    }
+                }
+                Event::Change(Change::DropSample(text)) => {
+                    if let Err(e) = self.habits.drop_sample(&text) {
                         log!("删不掉：{e}");
                     }
                     self.show_habits();
@@ -837,8 +856,36 @@ impl Desk {
 
     fn show_habits(&self) {
         let (terms, manners, people) = (self.habits.terms().to_vec(), self.habits.kept_manners(), self.habits.people());
-        self.settings.update(move |settings, _| (settings.terms, settings.manners, settings.people) = (terms, manners, people));
+        let samples = self.habits.samples().to_vec();
+        self.settings.update(move |settings, _| {
+            (settings.terms, settings.manners, settings.people, settings.samples) = (terms, manners, people, samples);
+        });
         self.show_live();
+    }
+
+    /// 选中的是用户自己写的英文，以后照这个口气写。没说给谁，就是平时在这个软件里说给的那个。
+    fn write_like(&mut self, text: &str, said: &str) {
+        let usual = || {
+            let target = &self.open.as_ref()?.capture.target;
+            self.habits.reader(&target.app, &target.title()).1
+        };
+        let who = samples::meant_for(said, &self.habits.people())
+            .unwrap_or_else(|| usual().unwrap_or_else(|| self.setup.audience.into()).id().to_owned());
+        match self.keep_sample(&who, text) {
+            Ok(()) => self.remember(true, Vec::new(), vec![samples::kept(&who)]),
+            Err(why) => self.change(move |slip| {
+                slip.aside = Some(Aside::Unfit(why));
+                Todo::Nothing
+            }),
+        }
+    }
+
+    fn keep_sample(&mut self, who: &str, text: &str) -> Result<(), Unfit> {
+        let text = samples::fit(text, &self.written)?;
+        self.habits.add_sample(who, &text).map_err(|e| {
+            log!("没记住口气：{e}");
+            Unfit::Unsaved
+        })
     }
 
     fn step(&mut self, step: Step) {
@@ -982,6 +1029,7 @@ impl Desk {
                 },
                 None => {}
             },
+            Todo::LikeThis { text, said } => self.write_like(&text, &said),
             Todo::Write(english) => self.put(&english, write_back),
             Todo::WriteBoth { source, english } => match &self.open {
                 // 终端里贴不了好几行，只写英文。
@@ -1062,6 +1110,10 @@ impl Desk {
             }
         }
         self.last = english.to_owned();
+        self.written.push_back(english.to_owned());
+        if self.written.len() > WRITTEN {
+            self.written.pop_front();
+        }
         tray::written();
         let Some(open) = &mut self.open else { return };
         if open.has_focus() {

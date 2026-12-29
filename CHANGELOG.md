@@ -4,6 +4,16 @@ What changed in each version, in English and then in Chinese. Both go on the rel
 
 先写英文，再在“### 中文”下面写中文，写用户看得懂的话。“- ”开头的几条会显示在装好的朱批的更新提示里，跟着界面的语言。
 
+## 0.1.4
+
+- Jupen can write in your voice. Select some English you wrote yourself, hold `Alt E` and say “以后照这个写”, or paste it in settings. It is kept for that kind of reader, on your computer, and you can remove it any time. Only the voice is copied, never the content, and never your grammar slips
+- English now uses the straight quotes people type. Curly ones were the clearest sign that an AI wrote it
+
+### 中文
+
+- 朱批能照你的口气写了。选中一段你自己写过的英文，按住 `Alt E` 说“以后照这个写”，或者在设置里贴进去。同事、客户、开源社区各记各的，只存在你的电脑上，随时能删。只学口气，不学内容，也不学语病
+- 英文里的引号换成了人平时打的直引号。弯引号是最显眼的“AI 味”
+
 ## 0.1.3
 
 - Writing for open source, press `Tab` once more to paste your Chinese too, with the English quoted under it. Projects such as [uv](https://github.com/astral-sh/.github/blob/main/AI_POLICY.md) ask for this when you translate with AI. Jupen remembers it for GitHub

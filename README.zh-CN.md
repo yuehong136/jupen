@@ -66,7 +66,7 @@ agent 会写英文，但它不知道你们团队把“埋点”叫 event trackin
 $ jupen write --to 王总 --json "报价下周三给您"
 {
   "back": "我下周三把报价发给你。",
-  "english": "I’ll send you the quote next Wednesday.",
+  "english": "I'll send you the quote next Wednesday.",
   "guesses": [],
   "question": null,
   "to": {

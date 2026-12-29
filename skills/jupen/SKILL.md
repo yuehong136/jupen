@@ -29,7 +29,7 @@ If that is missing too, Jupen is not installed. Offer to set it up with https://
 jupen habits --json
 ```
 
-Offline and free. `terms` are fixed translations, `manners` are standing requests about tone, and `people` are the readers they have written to. Do this before you write English for the user yourself, and follow the terms.
+Offline and free. `terms` are fixed translations, `manners` are standing requests about tone, `people` are the readers they have written to, and `samples` are messages the user wrote themselves, so you can hear their voice. Copy how a sample sounds, never what it says. Do this before you write English for the user yourself, and follow the terms.
 
 ## Chinese to English
 

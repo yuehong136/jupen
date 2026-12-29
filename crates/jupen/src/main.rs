@@ -34,6 +34,7 @@ mod pasted;
 mod path;
 mod pen;
 mod reader;
+mod samples;
 mod service;
 mod settings;
 mod setup;
@@ -287,6 +288,7 @@ fn app() {
         state.terms = habits.terms().to_vec();
         state.manners = habits.kept_manners();
         state.people = habits.people();
+        state.samples = habits.samples().to_vec();
         state.terms_file = habits.terms_file();
         state.id = id;
         let kept = state.kept.clone();
@@ -455,6 +457,7 @@ fn app() {
             bound: false,
             asked: false,
             last: String::new(),
+            written: Default::default(),
             used: None,
             news,
         };
@@ -700,6 +703,11 @@ const WINDOW_SCENES: &[(&str, fn(&mut settings::Settings))] = &[
         s.news = update::News::Ready(update::demo());
     }),
     ("models", |s| s.scene_models()),
+    ("teach", |s| s.scene_teaching()),
+    ("taught", |s| {
+        s.scene_teaching();
+        s.keep_voice();
+    }),
     ("prompts", |s| s.scene_prompts(false)),
     ("prompts-own", |s| s.scene_prompts(true)),
     ("local", |s| s.scene_who(service::Service::new("localhost:11434/v1", "qwen3:30b-a3b-instruct").ok())),

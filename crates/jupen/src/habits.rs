@@ -2,6 +2,7 @@
 //!
 //! - `terms.txt`：固定译法。
 //! - `manners.txt`：说给谁听时，话要写成什么样。
+//! - `samples.txt`：用户自己写过的英文，见 `samples.rs`。只有它是一段一段的。
 //! - `readers.txt`：在哪个软件里说给谁听。
 //! - `people.txt`：用户亲口说过的人，和写给他们要知道的。
 //! - `live.txt`：在哪些软件里边打边译。
@@ -12,6 +13,7 @@ use std::path::{Path, PathBuf};
 use std::{fs, io};
 
 use crate::reader::{EVERYONE, Reader};
+use crate::samples;
 use crate::setup;
 use crate::venue::Venue;
 
@@ -21,6 +23,7 @@ const PEOPLE: &str = "people.txt";
 const LIVE: &str = "live.txt";
 const MANNERS: &str = "manners.txt";
 const NOTICED: &str = "noticed.txt";
+const SAMPLES: &str = "samples.txt";
 /// 一条要求走到哪一步了：提过一次、问过要不要记住、记住了。
 const ONCE: &str = "提过";
 const ASKED: &str = "问过";
@@ -57,6 +60,8 @@ pub struct Habits {
     noticed: Vec<Pair>,
     /// 程序名和给人看的名字，例如 `chrome = Google Chrome`。
     live: Vec<Pair>,
+    /// 写给谁的，和那段英文。旧的在前。
+    samples: Vec<Pair>,
 }
 
 impl Habits {
@@ -76,9 +81,10 @@ impl Habits {
         self.people = read(PEOPLE);
         self.noticed = read(NOTICED);
         self.live = read(LIVE);
-        let new = (read(TERMS), read(MANNERS));
-        let changed = new.0 != self.terms || new.1 != self.manners;
-        (self.terms, self.manners) = new;
+        let samples = samples::read(&String::from_utf8_lossy(&fs::read(folder.join(SAMPLES)).unwrap_or_default()));
+        let new = (read(TERMS), read(MANNERS), samples);
+        let changed = new.0 != self.terms || new.1 != self.manners || new.2 != self.samples;
+        (self.terms, self.manners, self.samples) = new;
         changed || self.people() != before
     }
 
@@ -135,6 +141,38 @@ impl Habits {
     pub fn manners(&self, reader: &str) -> Vec<String> {
         let kept = self.manners.iter().rev().filter(|(_, step)| step == KEPT);
         kept.filter_map(|(key, _)| wish_for(key, reader)).take(MOST_MANNERS).map(str::to_owned).collect()
+    }
+
+    pub fn samples(&self) -> &[Pair] {
+        &self.samples
+    }
+
+    /// 写给这个人时，照着写的那几段。
+    pub fn samples_for(&self, reader: &str) -> Vec<String> {
+        samples::pick(&self.samples, reader)
+    }
+
+    /// 以后写给 `reader` 都照这段的口气。`text` 是 `samples::fit` 收拾过的。
+    pub fn add_sample(&mut self, reader: &str, text: &str) -> io::Result<()> {
+        samples::add(&mut self.samples, reader, text);
+        self.save_samples()
+    }
+
+    pub fn drop_sample(&mut self, text: &str) -> io::Result<()> {
+        self.samples.retain(|(_, old)| old != text);
+        self.save_samples()
+    }
+
+    fn save_samples(&self) -> io::Result<()> {
+        let Some(folder) = &self.folder else { return Ok(()) };
+        fs::create_dir_all(folder)?;
+        let path = folder.join(SAMPLES);
+        let old = match fs::read(&path) {
+            Ok(bytes) => Some(String::from_utf8_lossy(&bytes).into_owned()),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => None,
+            Err(e) => return Err(e),
+        };
+        replace(&path, &samples::write(&self.samples, old.as_deref()))
     }
 
     /// 这类读者名下提过的要求，记没记住的都算：（整条，要求）。
@@ -278,6 +316,10 @@ impl Habits {
         for (key, _) in self.manners.clone().into_iter().filter(|(key, _)| key.split_once(' ').is_some_and(|(who, _)| who == name)) {
             self.drop_manner(&key)?;
         }
+        if self.samples.iter().any(|(who, _)| who == name) {
+            self.samples.retain(|(who, _)| who != name);
+            self.save_samples()?;
+        }
         Ok(())
     }
 
@@ -300,11 +342,15 @@ impl Habits {
         let mut lines: Vec<String> =
             old.lines().filter(|line| pair(line).is_none_or(|(l, _)| !same(&l, left))).map(str::to_owned).collect();
         lines.extend(right.map(|right| format!("{left} = {right}")));
-        // 先写到旁边再改名，断电也不会留下半个文件。
-        let draft = path.with_extension("tmp");
-        fs::write(&draft, lines.join("\n") + "\n")?;
-        fs::rename(draft, path)
+        replace(&path, &(lines.join("\n") + "\n"))
     }
+}
+
+/// 先写到旁边再改名，断电也不会留下半个文件。
+fn replace(path: &Path, text: &str) -> io::Result<()> {
+    let draft = path.with_extension("tmp");
+    fs::write(&draft, text)?;
+    fs::rename(draft, path)
 }
 
 /// 用户口头提的、别的消息也用得上的一条要求。
@@ -456,6 +502,22 @@ mod tests {
         assert_eq!(habits.words()[..2], ["灰度发布".to_owned(), "staged rollout".to_owned()]);
         habits.forget("灰度发布").unwrap();
         assert_eq!(folder.habits().terms().len(), 1);
+    }
+
+    #[test]
+    fn my_own_english_is_kept_by_reader_and_goes_away_with_them() {
+        let folder = Folder::new("samples");
+        let mut habits = folder.habits();
+        habits.add_sample("client", "Thanks for the update.\n\nWe'll send the quote on Wednesday.").unwrap();
+        habits.add_sample("王总", "Morning! Quote's on its way, will be there by noon.").unwrap();
+        let back = folder.habits();
+        assert_eq!(back.samples(), habits.samples());
+        assert_eq!(back.samples_for("client"), ["Thanks for the update.\n\nWe'll send the quote on Wednesday."]);
+        assert!(back.samples_for("coworker").is_empty());
+        habits.drop_person("王总").unwrap();
+        assert_eq!(folder.habits().samples().len(), 1, "不再记着这个人，写给他的也删掉");
+        habits.drop_sample("Thanks for the update.\n\nWe'll send the quote on Wednesday.").unwrap();
+        assert!(folder.habits().samples().is_empty());
     }
 
     #[test]

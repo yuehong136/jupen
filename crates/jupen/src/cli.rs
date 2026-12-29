@@ -9,6 +9,7 @@ use serde_json::{Value, json};
 
 use crate::habits::{Habits, kept};
 use crate::pen::{Pen, Trouble};
+use crate::samples::{opening, whose};
 use crate::service;
 use crate::setup::{self, Setup};
 use crate::slip::{Guess, Step, Task};
@@ -304,7 +305,8 @@ fn ours(habits: &Habits) -> Value {
     let terms: Vec<Value> = habits.terms().iter().map(|(chinese, english)| json!({ "chinese": chinese, "english": english })).collect();
     let manners: Vec<String> = habits.kept_manners().iter().map(|(key, _)| kept(key)).collect();
     let people: Vec<Value> = habits.people().iter().map(|who| json!({ "name": who.name, "about": who.about })).collect();
-    json!({ "terms": terms, "manners": manners, "people": people })
+    let samples: Vec<Value> = habits.samples().iter().map(|(who, text)| json!({ "reader": who, "text": text })).collect();
+    json!({ "terms": terms, "manners": manners, "people": people, "samples": samples })
 }
 
 fn listed(found: &Value) -> String {
@@ -317,6 +319,7 @@ fn listed(found: &Value) -> String {
         each("terms", t!("cli.terms"), &|one| format!("{} = {}", word(one, "chinese"), word(one, "english"))),
         each("manners", t!("cli.manners"), &|one| one.as_str().unwrap_or_default().to_owned()),
         each("people", t!("cli.people"), &|one| [word(one, "name"), word(one, "about")].join("  ").trim_end().to_owned()),
+        each("samples", t!("cli.samples"), &|one| format!("{}  {}", whose(&word(one, "reader")), opening(&word(one, "text")))),
     ]
     .concat();
     if all.is_empty() { t!("cli.none").into() } else { all }
@@ -383,7 +386,7 @@ mod tests {
     #[test]
     fn nothing_remembered_yet() {
         let none = ours(&Habits::default());
-        assert_eq!(none, json!({ "terms": [], "manners": [], "people": [] }));
+        assert_eq!(none, json!({ "terms": [], "manners": [], "people": [], "samples": [] }));
         assert_eq!(listed(&none), "还没记住什么。\n");
     }
 }
