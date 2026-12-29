@@ -106,7 +106,7 @@ open -a Safari crates/writeback-lab/apps/chat.html
 sleep 15
 press 'key code 14 using option down'
 shot 5 7-网页里看过对话
-heard '网页聊天，应有 Tom 和合同，没有 hunter2、张总、token' 看到：
+heard '网页聊天，应有 Tom 和合同，没有 hunter2、张总、token，也没有滚走的第 0 句' 看到：
 press 'key code 53'
 osascript -e 'quit app "Safari"' >/dev/null 2>&1
 open -a TextEdit

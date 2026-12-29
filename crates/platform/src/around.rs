@@ -16,6 +16,10 @@ pub(crate) const OWN: usize = 500;
 pub(crate) const ENOUGH: usize = 200;
 /// 往外找最多花这么久。
 pub(crate) const SEARCH: Duration = Duration::from_millis(300);
+/// 从输入框到窗口，最多这么多层。
+pub(crate) const DEEPEST: usize = 60;
+/// 从近到远，连着这么多个都滚出去了，再远的也不会露着。
+const MISSES: usize = 20;
 /// 认准焦点在哪个输入框，最多等这么久。
 const HOLD: Duration = Duration::from_millis(120);
 
@@ -155,28 +159,59 @@ pub(crate) enum Holds {
 }
 
 /// 从输入框一层一层往外，每层从近到远看它前面的兄弟，够了就停。
+///
+/// Mac 不说一个控件是不是滚出去了，所以自己算：窗口和一层层的滚动区，露出来的部分越往里越小，落在外面的就是看不见的。
 #[cfg_attr(windows, allow(dead_code))]
 pub(crate) fn climb<N: Node>(field: &N, area: Area, room: usize) -> String {
-    let (began, mut found, mut count, mut at) = (Instant::now(), Vec::new(), 0, field.clone());
-    while count < room && began.elapsed() < SEARCH && !at.is_edge() {
+    let began = Instant::now();
+    let mut outers: Vec<(N, Option<Area>)> = Vec::new();
+    let mut at = field.clone();
+    while outers.len() < DEEPEST && began.elapsed() < SEARCH {
         let Some(outer) = at.parent() else { break };
-        let mut waiting: Vec<N> = outer.children().into_iter().take_while(|child| *child != at).collect();
+        outers.push((outer.clone(), None));
+        at = outer;
+    }
+    let mut view = None;
+    for (outer, shown) in outers.iter_mut().rev() {
+        // 和输入框都不沾边的，报的位置信不过。
+        view = outer.area().filter(|outer| meets(*outer, area)).map_or(view, |outer| Some(within(view, outer)));
+        *shown = view;
+    }
+
+    let (mut found, mut count, mut at) = (Vec::new(), 0, field.clone());
+    for (outer, view) in outers {
+        if count >= room || began.elapsed() >= SEARCH || at.is_edge() {
+            break;
+        }
+        let mut waiting: Vec<(N, Option<Area>)> =
+            outer.children().into_iter().take_while(|child| *child != at).map(|child| (child, view)).collect();
+        let mut missed = 0;
         // 后放进去的先看，所以最近的那个在最后。
-        while let Some(node) = waiting.pop() {
-            if count >= room || began.elapsed() >= SEARCH {
+        while let Some((node, view)) = waiting.pop() {
+            if count >= room || began.elapsed() >= SEARCH || missed >= MISSES {
                 break;
             }
-            let place = node.area();
+            let place = node.area().filter(|place| place.right > place.left && place.bottom > place.top);
             // 整块都在旁边或下面的，不往里看。问不出位置的可能只是个空壳。
             if place.is_some_and(|place| place.top >= area.top || place.right <= area.left || place.left >= area.right) {
                 continue;
             }
+            if let (Some(place), Some(view)) = (place, view)
+                && !meets(place, view)
+            {
+                missed += 1;
+                continue;
+            }
             match (node.holds(), place) {
-                (Holds::Text(text), Some(place)) if is_above(place, area) => {
+                (Holds::Text(text), Some(place)) if is_above(place, area) && view.is_none_or(|view| shows(place, view)) => {
+                    missed = 0;
                     count += text.chars().count();
                     found.push(Piece { area: place, text });
                 }
-                (Holds::More, _) => waiting.extend(node.children()),
+                (Holds::More, _) => {
+                    let view = place.map_or(view, |place| Some(within(view, place)));
+                    waiting.extend(node.children().into_iter().map(|child| (child, view)));
+                }
                 _ => {}
             }
         }
@@ -186,6 +221,20 @@ pub(crate) fn climb<N: Node>(field: &N, area: Area, room: usize) -> String {
         at = outer;
     }
     above(found, area, room)
+}
+
+/// 两块上下重叠的部分。左右不管：滚动区几乎都是上下滚。
+fn within(view: Option<Area>, place: Area) -> Area {
+    view.map_or(place, |view| Area { top: view.top.max(place.top), bottom: view.bottom.min(place.bottom), ..place })
+}
+
+fn meets(one: Area, other: Area) -> bool {
+    one.top < other.bottom && one.bottom > other.top
+}
+
+/// 至少露出一半。
+fn shows(place: Area, view: Area) -> bool {
+    (view.top..view.bottom).contains(&i32::midpoint(place.top, place.bottom))
 }
 
 #[cfg(test)]
@@ -232,11 +281,12 @@ mod tests {
         }
         fn area(&self) -> Option<Area> {
             let (_, left, top, text) = self.0[self.1];
-            (!text.is_empty()).then_some(Area { left, top, right: left + 200, bottom: top + 20 })
+            let tall = if text == "滚动区" { 500 } else { 20 };
+            (!text.is_empty()).then_some(Area { left, top, right: left + 200, bottom: top + tall })
         }
         fn holds(&self) -> Holds {
             match self.0[self.1].3 {
-                "" => Holds::More,
+                "" | "滚动区" => Holds::More,
                 "密码" => Holds::Secret,
                 text => Holds::Text(text.into()),
             }
@@ -262,5 +312,33 @@ mod tests {
         ];
         let field = Fake(TREE, 4);
         assert_eq!(climb(&field, FIELD, MOST), "报价发了吗\n客户在催");
+    }
+
+    #[test]
+    fn what_has_scrolled_away_is_not_read() {
+        // 滚动区从 300 到 800，更早的话还在界面上，只是滚到它上面去了。
+        const TREE: &[(usize, i32, i32, &str)] = &[
+            (0, 0, 0, ""),
+            (0, 0, 0, ""),
+            (1, 300, 200, "群名"),
+            (1, 300, 300, "滚动区"),
+            (1, 300, 800, "输入框"),
+            (3, 320, -900, "上周的话"),
+            (3, 320, 210, "刚滚上去"),
+            (3, 320, 282, "只露一点"),
+            (3, 320, 294, "露出多半"),
+            (3, 320, 700, "客户在催"),
+        ];
+        assert_eq!(climb(&Fake(TREE, 4), FIELD, MOST), "群名\n露出多半\n客户在催");
+        // 整页一起滚：输入框和对话在同一个滚动区里。
+        const PAGE: &[(usize, i32, i32, &str)] = &[
+            (0, 0, 0, ""),
+            (0, 0, 0, ""),
+            (1, 300, 400, "滚动区"),
+            (2, 320, 100, "滚上去了"),
+            (2, 320, 600, "看得见"),
+            (2, 300, 800, "输入框"),
+        ];
+        assert_eq!(climb(&Fake(PAGE, 5), FIELD, MOST), "看得见");
     }
 }

@@ -13,14 +13,12 @@ use windows::Win32::UI::Accessibility::{
 };
 use windows::core::{BSTR, Result};
 
-use crate::around::{Around, ENOUGH, OWN, Piece, SEARCH, above, head, tail};
+use crate::around::{Around, DEEPEST, ENOUGH, OWN, Piece, SEARCH, above, head, tail};
 use crate::common::Area;
 use crate::selection::on_uia_thread;
 
 /// 往外多出这么高，才值得再问一次。
 const TALLER: i32 = 60;
-/// 从输入框到窗口，最多这么多层。
-const DEEPEST: usize = 60;
 /// 光标前后，各要这么多行。
 const LINES: i32 = 20;
 

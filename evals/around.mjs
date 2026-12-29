@@ -6,7 +6,7 @@ const times = Number(process.argv[2] ?? 2), read = f => readFileSync(at(`../prom
 const { points, easy, apart, orders } = readJson(at('around-cases.json'))
 let usd = 0
 const ask = async (model, ...a) => { const r = await once(model, 'low', ...a); usd += r.usd; return r }
-const tag = around => around ? `\n<around>\n${around.replaceAll('</', '< /')}\n</around>` : ''
+const tag = around => around ? `\n<around>\n${around.replaceAll('<', '< ')}\n</around>` : ''
 const write = async (source, around) => {
   const asked = `<audience>${audience}</audience>\n<source>\n${source}\n</source>${tag(around)}`, tell = f => around ? `${read(f)}\n\n${read('around')}` : read(f)
   const draft = (await ask('gpt-6.2-sol', tell('write'), asked)).text
