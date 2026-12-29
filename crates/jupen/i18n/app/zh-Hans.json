@@ -416,6 +416,6 @@
   "guide.add": "加上 {{app}}，选“随时”",
   "guide.done": "点“完成”",
   "guide.after": "允许以后，这张纸条自己收走。",
-  "guide.stale": "名单里已经有 Jupen 却不管用的话，先移除再加。",
+  "guide.stale": "已经有 Jupen 却不管用，就先移除再加。",
   "guide.back": "回到刚才的软件，选中中文按 {{key}}。"
 }
