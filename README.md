@@ -28,7 +28,7 @@ Select Chinese in any app and press **Alt E** (**⌥E** on a Mac).
 | **Marks its guesses** | Red underlines are the AI’s judgment, with the assumption written above. Press `1`, `2` or `3` to switch. |
 | **Asks when it matters** | “把服务器重启了”: did you restart it, or should they? It writes the likelier one and asks. |
 | **Tells you how it reads** | A second model sees only the English and says, in Chinese, what the other person will take from it. |
-| **Knows who it’s for** | Mention 王总 and it writes to 王总. Press `Tab` to change. Each person keeps their own tone. |
+| **Knows who it’s for** | Mention 王总, or open a chat with 王总, and it writes to 王总. On GitHub it writes for open source. Press `Tab` to change. Each person keeps their own tone. |
 | **Listens** | Hold **Alt E** and speak Chinese. Hold it again and say “softer” to revise. |
 | **Reads between their lines** | Select English to get it in Chinese, with what was only implied marked in red. Then answer in Chinese. |
 | **Keeps up as you type** | Off by default; turn it on per app in the tray menu. Pause, and English for that paragraph appears. `Tab` takes it, or just keep typing. |

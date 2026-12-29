@@ -11,6 +11,7 @@ import { createHash, createPrivateKey } from 'node:crypto'
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { REPOSITORY, ROOT, VERSION, build } from './build.mjs'
+import { changes } from './changelog.mjs'
 import { licenses } from './licenses.mjs'
 import { bundle } from './mac.mjs'
 import { publicHex, sealed, theKey } from './seal.mjs'
@@ -41,9 +42,7 @@ function seal() {
   const key = at >= 0 ? theKey(args[at + 1]) : process.env.JUPEN_SIGNING_KEY ? createPrivateKey(process.env.JUPEN_SIGNING_KEY) : null
   // 后面还要运行 cargo，它用不着。
   delete process.env.JUPEN_SIGNING_KEY
-  const section = readFileSync(join(ROOT, 'CHANGELOG.md'), 'utf8').replaceAll('\r\n', '\n').split(/^## /m).find(text => text.startsWith(`${VERSION} `) || text.startsWith(`${VERSION}\n`))
-  const [english, chinese] = (section ?? '').split(/^### 中文$/m).map(text => [...text.matchAll(/^- (.+)$/gm)].map(([, note]) => note))
-  if (!english.length || !chinese?.length) throw new Error(`CHANGELOG.md 里 ${VERSION} 这一版要有英文，还要有“### 中文”，下面都写上改了什么`)
+  const { notes, notes_en, text } = changes(VERSION)
   const here = Object.values(NAMES).filter(([name]) => existsSync(join(OUT, name)))
   if (!here.length || (process.env.CI && here.length < 3)) throw new Error(`dist/ 里只有 ${here.map(([name]) => name).join('、') || '空的'}，没齐`)
   const [mac] = NAMES.darwin, own = args.indexOf('--mac')
@@ -60,12 +59,12 @@ function seal() {
     if (known && known !== publicHex(key)) throw new Error('私钥和编进程序里的公钥不是一对，装好的朱批会不认这次更新')
     const build = Number(readFileSync(join(OUT, 'build.txt'), 'utf8'))
     const list = Object.fromEntries(here.map(([file, platform]) => [platform, { file, path: join(OUT, file) }]))
-    writeFileSync(join(OUT, 'latest.json'), sealed({ version: VERSION, build, notes: chinese, notes_en: english, date: new Date().toLocaleDateString('sv'), files: list }, key).text)
+    writeFileSync(join(OUT, 'latest.json'), sealed({ version: VERSION, build, notes, notes_en, date: new Date().toLocaleDateString('sv'), files: list }, key).text)
     files.push('latest.json')
   }
   const sums = files.map(file => `${createHash('sha256').update(readFileSync(join(OUT, file))).digest('hex')}  ${file}`).join('\n') + '\n'
   writeFileSync(join(OUT, 'SHA256SUMS'), sums)
-  writeFileSync(join(OUT, 'notes.md'), section.split('\n').slice(1).join('\n').trim() + '\n')
+  writeFileSync(join(OUT, 'notes.md'), text)
   console.log(sums)
 }
 

@@ -71,7 +71,8 @@ if (process.argv.includes('--build')) {
   console.log('三个版本都编好了')
   process.exit()
 }
-if (releases.some(release => !existsSync(setup(release)) || statSync(setup(release)).mtimeMs < newest(join(ROOT, 'crates', 'jupen', 'src')))) throw new Error('源码改过，先跑 node updates.mjs --build')
+// 排着队等电脑空下来的，编好以后源码又改了也照跑：--as-built。
+if (releases.some(release => !existsSync(setup(release)) || !process.argv.includes('--as-built') && statSync(setup(release)).mtimeMs < newest(join(ROOT, 'crates', 'jupen', 'src')))) throw new Error('源码改过，先跑 node updates.mjs --build')
 const offer = (release, path, signer = key) => {
   const [version, build] = release.split('-')
   const { text } = sealed({ version, build: Number(build), date: '2026-01-01', notes: ['试一下更新'], files: { 'windows-x86_64': { file: `${release}/jupen.exe`, path } } }, signer)

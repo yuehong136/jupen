@@ -15,6 +15,8 @@ We especially want to hear about:
 
 The app looks for a new version when it starts and every four hours. The update list is signed with Ed25519, and the public key is built into the app. It also checks the size and SHA-256 of the file, and runs it once to see that it starts, before switching over.
 
+It switches when nobody is using the computer, and tells you afterwards what changed. The version before is kept until you have seen that, so you can go back. A version you left, or one that would not start, is not installed again.
+
 Releases are built by GitHub Actions with a build provenance attestation. You can check a download with:
 
 ```sh
