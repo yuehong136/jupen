@@ -14,8 +14,8 @@ use windows::Win32::System::Threading::{
     QueryFullProcessImageNameW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    EnumChildWindows, GUITHREADINFO, GetClassNameW, GetForegroundWindow, GetGUIThreadInfo, GetWindowThreadProcessId, IsIconic, IsWindow,
-    IsWindowVisible, PostMessageW, SMTO_ABORTIFHUNG, SendMessageTimeoutW, SetForegroundWindow, WM_COMMAND, WM_NULL,
+    EnumChildWindows, GUITHREADINFO, GetClassNameW, GetForegroundWindow, GetGUIThreadInfo, GetWindowTextW, GetWindowThreadProcessId,
+    IsIconic, IsWindow, IsWindowVisible, PostMessageW, SMTO_ABORTIFHUNG, SendMessageTimeoutW, SetForegroundWindow, WM_COMMAND, WM_NULL,
 };
 use windows::core::{BOOL, HSTRING, PWSTR};
 
@@ -70,6 +70,13 @@ impl Target {
             Kind::Normal
         };
         Self { window: window.0 as isize, focus: focus.0 as isize, pid, pids, app, class, focus_class: class_of(focus), kind }
+    }
+
+    /// 窗口标题。系统自己记着，对方卡住了也问得到。
+    pub fn title(&self) -> String {
+        let mut title = [0; 512];
+        let length = unsafe { GetWindowTextW(self.window(), &mut title) };
+        String::from_utf16_lossy(&title[..length.max(0) as usize])
     }
 
     pub fn window(&self) -> HWND {

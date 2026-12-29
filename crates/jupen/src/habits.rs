@@ -13,6 +13,7 @@ use std::{fs, io};
 
 use crate::reader::{EVERYONE, Reader};
 use crate::setup;
+use crate::venue::Venue;
 
 const TERMS: &str = "terms.txt";
 const READERS: &str = "readers.txt";
@@ -206,16 +207,22 @@ impl Habits {
         self.save(LIVE, t!("habits.file.live"), app, title)
     }
 
-    /// 上次在这个软件里说给谁听。
-    pub fn reader(&self, app: &str) -> Option<Reader> {
-        let id = self.readers.iter().find(|(name, _)| name == app).map(|(_, id)| id.as_str());
-        id.or_else(|| MAIL.contains(&app).then_some("client")).and_then(|id| self.who(id))
+    /// 在这里说给谁听，和按什么记着：上次选的算数，没选过就看窗口标题。
+    pub fn reader(&self, app: &str, title: &str) -> (String, Option<Reader>) {
+        let known: Vec<Reader> = self.people.iter().filter_map(|(name, _)| self.who(name)).collect();
+        let Venue { key, likely } = Venue::of(app, title, &known);
+        let picked = self.readers.iter().find(|(name, _)| *name == key).and_then(|(_, id)| self.who(id));
+        let likely = likely.or_else(|| MAIL.contains(&app).then(|| "client".into()));
+        // 没选过的都是猜的，画朱线。
+        let reader = picked.or_else(|| Some(Reader { guessed: true, ..self.who(&likely?)? }));
+        (key, reader)
     }
 
-    pub fn remember_reader(&mut self, app: &str, reader: &Reader) -> io::Result<()> {
-        put(&mut self.readers, app, Some(reader.id()));
+    /// `key`：`reader` 说的“按什么记着”。
+    pub fn remember_reader(&mut self, key: &str, reader: &Reader) -> io::Result<()> {
+        put(&mut self.readers, key, Some(reader.id()));
         let note = t!("habits.file.readers");
-        self.save(READERS, note, app, Some(reader.id()))
+        self.save(READERS, note, key, Some(reader.id()))
     }
 
     /// 按名字找人：四种常见的，写中文或文件里的叫法都行；别的就是一个名字。
@@ -263,7 +270,7 @@ impl Habits {
     pub fn drop_person(&mut self, name: &str) -> io::Result<()> {
         put(&mut self.people, name, None);
         self.save(PEOPLE, "", name, None)?;
-        for (app, _) in self.readers.clone().into_iter().filter(|(_, id)| id == name) {
+        for (app, _) in self.readers.clone().into_iter().filter(|(key, id)| id == name || key == name) {
             put(&mut self.readers, &app, None);
             self.save(READERS, "", &app, None)?;
         }
@@ -549,11 +556,29 @@ mod tests {
     fn each_app_remembers_who_is_reading() {
         let folder = Folder::new("reader");
         let mut habits = folder.habits();
-        let id = |habits: &Habits, app: &str| habits.reader(app).map(|who| who.id().to_owned());
-        assert_eq!(id(&habits, "olk").as_deref(), Some("client"));
-        assert_eq!(habits.reader("feishu"), None);
+        let at = |habits: &Habits, app: &str| habits.reader(app, "").1.map(|who| (who.id().to_owned(), who.guessed));
+        assert_eq!(at(&habits, "olk"), Some(("client".into(), true)));
+        assert_eq!(habits.reader("feishu", "飞书"), ("feishu".into(), None));
         habits.remember_reader("olk", &Reader::default()).unwrap();
-        assert_eq!(id(&folder.habits(), "olk").as_deref(), Some("coworker"));
+        assert_eq!(at(&folder.habits(), "olk"), Some(("coworker".into(), false)));
+    }
+
+    #[test]
+    fn one_browser_can_hold_many_readers_and_a_correction_sticks() {
+        const ISSUE: &str = "Freezes on resize · Issue #12 · someone/project - Google Chrome";
+        let folder = Folder::new("venue");
+        let mut habits = folder.habits();
+        habits.remember_reader("chrome", &Reader::default()).unwrap();
+        habits.meet(&Reader::named("王总", "客户").unwrap()).unwrap();
+        let at = |habits: &Habits, title: &str| habits.reader("chrome", title).1.map(|who| (who.name, who.guessed));
+        assert_eq!(at(&habits, "New tab - Google Chrome"), Some(("同事".into(), false)));
+        assert_eq!(at(&habits, ISSUE), Some(("开源社区".into(), true)));
+        assert_eq!(at(&habits, "王总 - Slack"), Some(("王总".into(), true)));
+        let (key, _) = habits.reader("chrome", ISSUE);
+        habits.remember_reader(&key, &Reader::from_id("client").unwrap()).unwrap();
+        let again = folder.habits();
+        assert_eq!(at(&again, ISSUE), Some(("客户".into(), false)), "改过一次，以后都照改的来");
+        assert_eq!(at(&again, "New tab - Google Chrome"), Some(("同事".into(), false)), "别的网页不受影响");
     }
 
     #[test]
@@ -571,7 +596,7 @@ mod tests {
         let again = folder.habits();
         let names: Vec<String> = again.people().iter().map(Reader::describe).collect();
         assert_eq!(names, ["投资人", "王总（客户，合作三年）", "房东"]);
-        assert_eq!(again.reader("olk"), Some(boss), "只提名字时，以前记的说明还在");
+        assert_eq!(again.reader("olk", "").1, Some(boss), "只提名字时，以前记的说明还在");
         assert_eq!((again.manners("王总"), again.kept_manners()[0].1.as_str()), (vec!["别太客气".to_owned()], "给王总：别太客气"));
         habits.drop_person("王总").unwrap();
         let again = folder.habits();
@@ -580,6 +605,6 @@ mod tests {
     }
 
     fn id_of(habits: &Habits, app: &str) -> String {
-        habits.reader(app).unwrap().id().to_owned()
+        habits.reader(app, "").1.unwrap().id().to_owned()
     }
 }

@@ -32,6 +32,7 @@ x11rb::atom_manager! {
         JUPEN_WAKE,
         _NET_ACTIVE_WINDOW,
         _NET_WM_PID,
+        _NET_WM_NAME,
     }
 }
 
@@ -76,6 +77,13 @@ impl X {
     pub fn class(&self, window: Window) -> Option<String> {
         let said = self.conn.get_property(false, window, AtomEnum::WM_CLASS, AtomEnum::STRING, 0, 256).ok()?.reply().ok()?.value;
         said.split(|byte| *byte == 0).filter(|part| !part.is_empty()).nth(1).map(|part| String::from_utf8_lossy(part).into_owned())
+    }
+
+    /// 窗口标题。
+    pub fn title(&self, window: Window) -> Option<String> {
+        let (name, kind) = (self.atoms._NET_WM_NAME, self.atoms.UTF8_STRING);
+        let said = self.conn.get_property(false, window, name, kind, 0, 256).ok()?.reply().ok()?.value;
+        Some(String::from_utf8_lossy(&said).into_owned())
     }
 
     /// 窗口左上角在屏幕上的位置，和它的宽高。

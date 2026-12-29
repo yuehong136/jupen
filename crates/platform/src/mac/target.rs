@@ -53,6 +53,11 @@ impl Target {
         Self { window, focus, pid, pids: vec![pid], app, kind }
     }
 
+    /// 窗口标题。
+    pub fn title(&self) -> String {
+        self.window.as_ref().and_then(|window| window.string("AXTitle")).unwrap_or_default()
+    }
+
     pub fn is_console(&self) -> bool {
         false
     }

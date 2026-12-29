@@ -28,3 +28,5 @@ Uninstalling asks whether to keep these or delete them all.
 ## What Jupen reads
 
 It reads the text you selected when you press the shortcut. It does not take screenshots, and it does not read password fields. With live translation on, it reads the paragraph at the cursor in the apps you picked, and nothing anywhere else. It has no keyboard hook, so it does not see which keys you press.
+
+To guess who you are writing to, it looks at the title of the window you are in, such as a GitHub page or a chat with someone you told it about. The title is compared on your computer. It is not sent to the model or written to the log.

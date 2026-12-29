@@ -656,6 +656,7 @@ impl Slip {
             Some(at) => all[(at + 1) % all.len()].clone(),
             None => self.usual.clone(),
         };
+        self.reader.guessed = false;
         self.settled = true;
         self.aside = None;
         let task = match self.phase {

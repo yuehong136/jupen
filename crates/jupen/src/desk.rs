@@ -82,6 +82,8 @@ pub enum Event {
 /// 现在开着的纸条。
 pub struct Open {
     capture: Capture,
+    /// 按什么记着在这里说给谁：标题上的人、网站，或者软件。
+    venue: String,
     anchor: Anchor,
     /// 空白纸条，用户往上面写字。
     blank: bool,
@@ -377,7 +379,8 @@ impl Desk {
             other => other,
         };
         self.habits.reload();
-        let reader = self.habits.reader(&target.app).unwrap_or_else(|| self.setup.audience.into());
+        let (venue, reader) = self.habits.reader(&target.app, &target.title());
+        let reader = reader.unwrap_or_else(|| self.setup.audience.into());
         let (source, usual, people) = (passage.text.clone(), reader.clone(), self.habits.people());
         let capture = Capture {
             target,
@@ -389,6 +392,7 @@ impl Desk {
         };
         self.open = Some(Open {
             capture,
+            venue,
             anchor,
             blank: false,
             told: false,
@@ -502,9 +506,14 @@ impl Desk {
         let blank = selected.is_none() && refusal.is_none();
         let theirs = if reading { selected.clone() } else { answering };
         let replying_to = theirs.clone().filter(|_| !reading);
-        let app = capture.target.app.clone();
+        if self.habits.reload() {
+            self.show_habits();
+        }
+        let (venue, reader) = self.habits.reader(&capture.target.app, &capture.target.title());
+        let reader = reader.unwrap_or_else(|| self.setup.audience.into());
         self.open = Some(Open {
             capture,
+            venue,
             anchor,
             blank,
             told: refusal.is_some(),
@@ -520,11 +529,7 @@ impl Desk {
             pen.prick_up_ears();
         }
 
-        if self.habits.reload() {
-            self.show_habits();
-        }
         self.show_live();
-        let reader = self.habits.reader(&app).unwrap_or_else(|| self.setup.audience.into());
         let (usual, people) = (reader.clone(), self.habits.people());
         let (source, answering) = (selected.clone(), replying_to.clone());
         let has_focus = blank || keys::only_to_focus();
@@ -803,7 +808,7 @@ impl Desk {
                     println!("说给：{}", reader.name);
                 }
                 if let Some(open) = &self.open
-                    && let Err(e) = self.habits.remember_reader(&open.capture.target.app, &reader)
+                    && let Err(e) = self.habits.remember_reader(&open.venue, &reader)
                 {
                     log!("没记住说给谁：{e}");
                 }

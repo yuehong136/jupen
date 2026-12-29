@@ -58,6 +58,11 @@ impl Target {
         Some(Self { window, focus, pid, pids: vec![pid], app, kind })
     }
 
+    /// 窗口标题。Wayland 上问不到窗口，就没有。
+    pub fn title(&self) -> String {
+        self.window.and_then(|window| X::shared()?.title(window)).unwrap_or_default()
+    }
+
     /// 老式终端：不认 Ctrl Shift V，按了反而会漏进去一个控制字符。
     pub fn is_console(&self) -> bool {
         OLD_TERMINALS.contains(&self.app.as_str())

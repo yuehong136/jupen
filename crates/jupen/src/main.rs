@@ -43,6 +43,7 @@ mod status;
 mod tray;
 mod update;
 mod vault;
+mod venue;
 mod view;
 mod wording;
 
