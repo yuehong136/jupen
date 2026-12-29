@@ -87,8 +87,9 @@ pub fn report() -> String {
     let log = String::from_utf8_lossy(&log);
     let from = log.lines().count().saturating_sub(RECENT);
     let recent: Vec<&str> = log.lines().skip(from).collect();
+    let state = platform::state();
     format!(
-        "Jupen {} ({})\n{} {}, {}, {maker}\n\n{}\n",
+        "Jupen {} ({})\n{} {}, {}, {maker}\n{state}\n{}\n",
         brand::VERSION,
         brand::BUILD,
         std::env::consts::OS,

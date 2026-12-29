@@ -9,6 +9,7 @@ use objc2_core_foundation::CFString;
 use objc2_core_graphics::{CGEvent, CGEventField, CGEventFlags, CGEventSource, CGEventSourceStateID, CGEventTapLocation, CGEventType};
 
 use crate::system::access;
+use crate::system::target::front_pid;
 
 /// 我们自己发的按键都带这个标记，以后监听键盘时好认出来。
 pub const OURS: i64 = 0x5A48_5550;
@@ -30,9 +31,7 @@ fn held(flags: CGEventFlags) -> bool {
 }
 
 fn command(key: u16) -> bool {
-    if !access::granted() {
-        return false;
-    }
+    let Some(pid) = front_pid().filter(|pid| access::granted_in(*pid)) else { return false };
     let events = [
         (COMMAND, true, CGEventFlags::MaskCommand),
         (key, true, CGEventFlags::MaskCommand),
@@ -53,11 +52,17 @@ fn command(key: u16) -> bool {
     if events.iter().any(Option::is_none) {
         return false;
     }
+    // 只被允许控制几个软件时，要指名发给那个软件才送得到，从最底下发的会被系统悄悄扔掉。
+    let by_name = access::only_some();
     for (index, event) in events.iter().enumerate() {
         if index > 0 {
             thread::sleep(GAP);
         }
-        CGEvent::post(CGEventTapLocation::HIDEventTap, event.as_deref());
+        if by_name {
+            CGEvent::post_to_pid(pid.cast_signed(), event.as_deref());
+        } else {
+            CGEvent::post(CGEventTapLocation::HIDEventTap, event.as_deref());
+        }
     }
     true
 }
@@ -112,6 +117,9 @@ type Source = *const c_void;
 #[link(name = "Carbon", kind = "framework")]
 unsafe extern "C" {
     static kTISPropertyUnicodeKeyLayoutData: &'static CFString;
+    static kTISPropertyInputSourceID: &'static CFString;
+    fn IsSecureEventInputEnabled() -> u8;
+    fn TISCopyCurrentKeyboardInputSource() -> Source;
     fn TISCopyCurrentKeyboardLayoutInputSource() -> Source;
     fn TISGetInputSourceProperty(source: Source, property: &CFString) -> *const c_void;
     fn LMGetKbdType() -> u8;
@@ -173,5 +181,20 @@ pub fn learn_layout(_main: objc2::MainThreadMarker) {
             }
         }
         CFRelease(source);
+    }
+}
+
+/// 正在用哪个输入法，和有没有软件开着“安全输入”。开着时，第三方输入法打不了中文。只在主线程上问。
+pub fn typing(_main: objc2::MainThreadMarker) -> (String, bool) {
+    unsafe {
+        let source = TISCopyCurrentKeyboardInputSource();
+        if source.is_null() {
+            return (String::new(), IsSecureEventInputEnabled() != 0);
+        }
+        // SAFETY: 这一项是输入法自己拿着的 CFString，松手之前先抄下来。
+        let name = TISGetInputSourceProperty(source, kTISPropertyInputSourceID).cast::<CFString>().as_ref();
+        let name = name.map(ToString::to_string).unwrap_or_default();
+        CFRelease(source);
+        (name, IsSecureEventInputEnabled() != 0)
     }
 }

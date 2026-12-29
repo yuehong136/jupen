@@ -58,7 +58,7 @@ Password fields are never read. Windows running as administrator cannot be read 
 | Paste | Simulated keys | XTest | RemoteDesktop portal. The user allows it once | Simulated keys |
 | Old terminals | Ctrl Shift V or Shift Insert | Shift Insert with the English in PRIMARY as well | Ctrl Shift V | ⌘V |
 | Shortcut | `RegisterHotKey` | X11 grab | GlobalShortcuts portal, GNOME 48 or newer. The user allows it once | Carbon hot key |
-| Tested | On real desktops | On a virtual desktop | On a virtual GNOME 50 desktop | By script on GitHub’s Macs, in TextEdit only (`scripts/look-mac.sh`) |
+| Tested | On real desktops | On a virtual desktop | On a virtual GNOME 50 desktop | By script on GitHub’s Macs: TextEdit (`look-mac.sh`), Pinyin in the slip (`type-mac.sh`), and dictation (`hear-mac.sh`) |
 
 On Wayland an app can’t take single keys, so the slip takes the keyboard focus itself, and gives it back before it pastes. It can’t see where the cursor is either, so live translation is off there.
 
@@ -77,7 +77,7 @@ The paper, the ink and the red marks never change. The shell does:
 
 - **Windows and X11:** the slip covers your line, with a dark bar below it (`view.rs`). Settings are on Mica, and `jumplist.rs` fills the taskbar menu.
 - **Wayland:** `view/sheet.rs` draws a sheet in the middle, with a header bar, your Chinese on top and the English below.
-- **macOS:** the same slip as Windows, but the bar is system glass and the paper stays opaque. A Services entry and the menu bar icon open it. Never name a system Kaiti font there: macOS offers to download it, and the app waits for the answer.
+- **macOS:** the same slip as Windows, but the bar is system glass and the paper stays opaque. A Services entry and the menu bar icon open it. Never name a system Kaiti font there: macOS offers to download it, and the app waits for the answer. Never ask about the keyboard layout or input source before the first window exists: macOS then treats the app as one without input methods until it quits, and Pinyin comes out as plain letters. The slip you type in sits at window level 19, just under the candidate window.
 
 The notes in the margin are in Kaiti. Where the system has none, Jupen brings its own, a cut-down LXGW WenKai in `assets/kai/`.
 

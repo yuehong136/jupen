@@ -6,7 +6,7 @@
 //
 // 给了公钥（JUPEN_UPDATE_KEY）编出来的朱批，会自己从 Releases 更新；seal 要用配对的私钥，从 --key 或者 JUPEN_SIGNING_KEY（PEM 原文）来。
 // 都不给也能编，只是不检查更新。改了什么从 CHANGELOG.md 里这一版取：
-// 中英文都放上发布页，更新提示里只用“### 中文”下面的条目。
+// 中英文都放上发布页；更新提示跟着界面的语言，只用“- ”开头的条目。
 import { createHash, createPrivateKey } from 'node:crypto'
 import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -53,7 +53,7 @@ function seal() {
     if (known && known !== publicHex(key)) throw new Error('私钥和编进程序里的公钥不是一对，装好的朱批会不认这次更新')
     const build = Number(readFileSync(join(OUT, 'build.txt'), 'utf8'))
     const list = Object.fromEntries(here.map(([file, platform]) => [platform, { file, path: join(OUT, file) }]))
-    writeFileSync(join(OUT, 'latest.json'), sealed({ version: VERSION, build, notes: chinese, date: new Date().toLocaleDateString('sv'), files: list }, key).text)
+    writeFileSync(join(OUT, 'latest.json'), sealed({ version: VERSION, build, notes: chinese, notes_en: english, date: new Date().toLocaleDateString('sv'), files: list }, key).text)
     files.push('latest.json')
   }
   const sums = files.map(file => `${createHash('sha256').update(readFileSync(join(OUT, file))).digest('hex')}  ${file}`).join('\n') + '\n'

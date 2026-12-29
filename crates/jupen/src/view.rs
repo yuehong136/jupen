@@ -470,7 +470,9 @@ fn bar(s: &Slip) -> El {
         _ => icon(&NIB, 20.0).color(nib),
     };
     let status = bar_text(s.status()).role("status").px(8.0).min_w(0.0).shrink_by(1.0);
-    let mut status = if matches!(s.phase, Phase::Told { .. }) { status.wrap().py(12.0) } else { status.truncate() };
+    // 没办成的事要说全，一行放不下就折行，不能省略成半句。
+    let whole = matches!(s.phase, Phase::Told { .. }) || matches!(s.aside, Some(Aside::Trouble(_) | Aside::Locked { .. }));
+    let mut status = if whole { status.wrap().py(6.0) } else { status.truncate() };
     // 这两句里有用户自己的词，可能很长，不能把“写入”挤出去。
     if matches!(s.aside, Some(Aside::Offer(_) | Aside::Learned(_))) {
         status = status.truncate().max_w(256.0);
@@ -486,10 +488,11 @@ fn bar(s: &Slip) -> El {
     } {
         bar = bar.child(button(label, "", false).role("link").on_press(move |_: &mut Slip, tx: &mut Tx| go(address, tx)));
     }
+    bar = bar.children(s.fix().map(|label| act(label, "", Press::Fix, false)));
     let refine = matches!(more(s), Some((.., Press::Refine)));
     if let Some((label, key, press)) = more(s) {
         bar = bar.child(act(label, key, press, false));
-    } else if s.demo && s.paper() {
+    } else if s.demo && s.paper() && s.aside.is_none() {
         bar = bar.child(text(t!("slip.demo")).font(TextStyle::new(12.0, 400.0)).color(faint).pr(8.0));
     }
     match &s.phase {
@@ -498,8 +501,8 @@ fn bar(s: &Slip) -> El {
         Phase::Writing => bar.child(el().w(8.0)),
         // 正在问要不要记住时，把“停”的位置让给它，Esc 照样管用。
         _ => bar
-            .children((!s.offering()).then(|| match (refine, s.reading && s.phase == Phase::Ready) {
-                // 有“精修”时地方紧，只留按键。
+            .children((!s.offering()).then(|| match (refine || s.fix().is_some(), s.reading && s.phase == Phase::Ready) {
+                // 多一个按钮时地方紧，只留按键。
                 (true, _) => act("", "Esc", Press::Escape, false).label(t!("key.stop")),
                 (_, true) => act(t!("slip.fold"), "Esc", Press::Escape, false),
                 _ => act(t!("key.stop"), "Esc", Press::Escape, false),

@@ -337,10 +337,15 @@ fn open_seal(sealed: &[u8], key: &[u8]) -> Result<Option<Release>, &'static str>
     if !one.is_object() {
         return Ok(None);
     }
+    let lines =
+        |key: &str| -> Vec<String> { list[key].as_array().into_iter().flatten().map(word).filter(|note| !note.is_empty()).collect() };
+    // 界面是中文就说中文，别的都说英文。只写了一种的，有什么说什么。
+    let (ours, other) = if crate::words::tag().starts_with("zh") { ("notes", "notes_en") } else { ("notes_en", "notes") };
+    let notes = Some(lines(ours)).filter(|notes| !notes.is_empty()).unwrap_or_else(|| lines(other));
     let release = Release {
         version: word(&list["version"]),
         build: list["build"].as_u64().unwrap_or_default(),
-        notes: list["notes"].as_array().into_iter().flatten().map(word).filter(|note| !note.is_empty()).collect(),
+        notes,
         file: word(&one["file"]),
         size: one["size"].as_u64().unwrap_or_default(),
         sha256: word(&one["sha256"]),
@@ -631,6 +636,10 @@ mod tests {
         let key = pair.public_key().as_ref();
         let payload = payload("9.0.0", "9.0.0/jupen.exe", b"new");
         assert_eq!(open_seal(&seal(&payload, &pair), key).unwrap().unwrap().notes, ["更快了"]);
+        let both = payload.replace(r#""notes":["更快了"]"#, r#""notes":["更快了"],"notes_en":["Faster"]"#);
+        assert_ne!(both, payload);
+        let faster = if crate::words::tag().starts_with("zh") { "更快了" } else { "Faster" };
+        assert_eq!(open_seal(&seal(&both, &pair), key).unwrap().unwrap().notes, [faster], "用界面的语言说");
         let tampered = String::from_utf8(seal(&payload, &pair)).unwrap().replace("9.0.0/", "9.9.9/");
         assert!(open_seal(tampered.as_bytes(), key).is_err(), "改过一个字就不认");
         let stranger = Ed25519KeyPair::from_seed_unchecked(&[8; 32]).unwrap();

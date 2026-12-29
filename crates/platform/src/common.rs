@@ -210,6 +210,19 @@ pub enum Trouble {
     Broken,
 }
 
+/// 系统自带的听写为什么听不了。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Deaf {
+    /// 这个系统不会听，或者不会听中文。
+    Unable,
+    /// 用户没允许。
+    Blocked,
+    /// 系统设置里没打开听写。
+    Off,
+    /// 别的原因。
+    Broken,
+}
+
 /// 这一段有多响，0 到 1。按人耳的感觉取对数，轻声说话也看得出起伏。
 pub fn loudness(sound: &[i16]) -> f32 {
     if sound.is_empty() {

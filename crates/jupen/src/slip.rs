@@ -128,6 +128,10 @@ pub enum Aside {
     /// 没听到话。
     Silence,
     Trouble(Trouble),
+    /// Mac 上还没允许我们读字，先在空白的纸上写。`some`：允许了几个软件，没有这一个。
+    Locked {
+        some: bool,
+    },
     /// 记住了一条。
     Learned(String),
     /// 同样的改法来了第二次，问问以后是不是都这样。
@@ -137,6 +141,9 @@ pub enum Aside {
     /// 英文好了，但没标成哪里是猜的。不说的话，用户会以为没有歧义。
     Unmarked,
 }
+
+/// 接的这家不能听写，系统也不会听。
+const NO_EARS: Aside = Aside::Trouble(Trouble::NoEars);
 
 /// 耳朵交来的东西。
 #[derive(Clone, Debug, PartialEq)]
@@ -221,6 +228,10 @@ pub enum Todo {
     /// 没写成，只剩墨条上的一句话：占着的按键都还给用户。
     Stuck,
     Close,
+    /// 收起来，带用户去系统设置里允许。
+    Allow,
+    /// 收起来，打开朱批的设置。
+    Settings,
 }
 
 /// 一版英文，和跟着它的朱批、问题、回读。
@@ -305,6 +316,8 @@ pub enum Press {
     Keep,
     /// 点到别处去了。
     Leave,
+    /// 去解决墨条上说的那件事。
+    Fix,
 }
 
 impl Slip {
@@ -753,6 +766,11 @@ impl Slip {
                 self.leave();
                 Todo::Close
             }
+            (Press::Fix, _) => {
+                let todo = if self.aside == Some(NO_EARS) { Todo::Settings } else { Todo::Allow };
+                self.leave();
+                todo
+            }
             // 中文里夹了一大段外文，被当成对方的话了：照着写成英文。
             (Press::Reader, _) if self.mixed() => {
                 let mine = std::mem::take(&mut self.source);
@@ -875,6 +893,8 @@ impl Slip {
             Some(Aside::Unmarked) if self.reading => return t!("slip.unmarked_read").into(),
             Some(Aside::Unmarked) => return t!("slip.unmarked").into(),
             Some(Aside::Trouble(why)) => return why.say().into(),
+            Some(Aside::Locked { some: true }) => return t!("slip.locked_app").into(),
+            Some(Aside::Locked { some: false }) => return t!("slip.locked").into(),
             None => {}
         }
         let key = setup::now().hotkey;
@@ -935,13 +955,33 @@ impl Slip {
             Phase::Draft | Phase::Polishing | Phase::Marking | Phase::Ready if self.live => Some(t!("slip.swap")),
             Phase::Composing if self.ear.is_some() => None,
             // 先去给权限，墨条上只留这一件事。
-            Phase::Composing if self.aside == Some(Aside::Trouble(Trouble::MicBlocked)) => None,
+            Phase::Composing
+                if matches!(self.aside, Some(Aside::Trouble(Trouble::MicBlocked | Trouble::EarsBlocked | Trouble::EarsOff))) =>
+            {
+                None
+            }
+            // 没听成话，Enter 照样是译打出来的字。
+            Phase::Composing
+                if matches!(self.aside, Some(NO_EARS | Aside::Trouble(Trouble::MicMissing | Trouble::MicBroken | Trouble::EarsBroken))) =>
+            {
+                Some(t!("slip.translate"))
+            }
             Phase::Composing if matches!(self.aside, Some(Aside::Trouble(_))) => Some(t!("again")),
             Phase::Composing => Some(t!("slip.translate")),
             Phase::Revising if self.queued => Some(t!("slip.use_old")),
             Phase::Draft if self.queued => None,
             Phase::Polishing if self.queued => Some(t!("slip.use_draft")),
             Phase::Draft | Phase::Polishing | Phase::Marking | Phase::Ready | Phase::Revising => Some(t!("slip.write")),
+            _ => None,
+        }
+    }
+
+    /// 墨条上说的事，去哪里解决。纸上有英文时不给：点了会离开，英文就没了。
+    pub fn fix(&self) -> Option<&'static str> {
+        match self.aside {
+            _ if self.phase != Phase::Composing => None,
+            Some(Aside::Locked { .. }) => Some(t!("remedy.allow")),
+            Some(NO_EARS) => Some(t!("remedy.settings")),
             _ => None,
         }
     }
@@ -1157,6 +1197,37 @@ mod tests {
         assert_eq!(&s.english[s.guesses[1].range.clone()], "the CEO");
         s.press(Press::Guess(0));
         assert_eq!(s.english, "hold off until the CEO agrees");
+    }
+
+    #[test]
+    fn without_permission_you_can_still_write_and_are_told_what_is_missing() {
+        let mut s = slip();
+        s.compose();
+        s.aside = Some(Aside::Locked { some: false });
+        assert_eq!(s.status(), t!("slip.locked"));
+        assert_eq!(s.enter_label(), Some(t!("slip.translate")), "没授权也能写");
+        s.typing.text = "我先问一下".into();
+        assert!(matches!(s.press(Press::Enter), Todo::Translate(_)));
+        assert_ne!(s.status(), t!("slip.locked"), "开始译了就不再说");
+
+        s.compose();
+        s.aside = Some(Aside::Locked { some: true });
+        s.typing.text = "写到一半".into();
+        assert_eq!((s.fix(), s.press(Press::Fix)), (Some(t!("remedy.allow")), Todo::Allow));
+        s.compose();
+        assert_eq!(s.typing.text, "写到一半", "去系统设置点一下，写的字还在");
+    }
+
+    #[test]
+    fn a_service_that_cannot_listen_says_what_would() {
+        let mut s = slip();
+        s.compose();
+        s.aside = Some(NO_EARS);
+        assert_eq!(s.enter_label(), Some(t!("slip.translate")), "再试一次也听不了");
+        assert_eq!((s.fix(), s.press(Press::Fix)), (Some(t!("remedy.settings")), Todo::Settings));
+        let mut s = polished();
+        s.aside = Some(NO_EARS);
+        assert_eq!(s.fix(), None, "纸上有英文，不能点一下就没了");
     }
 
     #[test]

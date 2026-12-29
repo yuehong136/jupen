@@ -22,12 +22,12 @@ export function theKey(path) {
 export const publicHex = key => createPublicKey(key).export({ type: 'spki', format: 'der' }).subarray(-32).toString('hex')
 
 /** `files`：平台 → { file: 相对清单的路径, path: 本机上的文件 } */
-export function sealed({ version, build, notes, files, date }, key, seal = SEAL) {
+export function sealed({ version, build, notes, notes_en, files, date }, key, seal = SEAL) {
   const one = ({ file, path }) => {
     const body = readFileSync(path)
     return { file, size: body.length, sha256: createHash('sha256').update(body).digest('hex') }
   }
-  const list = { version, build, date, notes, files: Object.fromEntries(Object.entries(files).map(([platform, f]) => [platform, one(f)])) }
+  const list = { version, build, date, notes, notes_en, files: Object.fromEntries(Object.entries(files).map(([platform, f]) => [platform, one(f)])) }
   const payload = JSON.stringify(list)
   const signature = sign(null, Buffer.from(seal + payload), key).toString('hex')
   return { list, text: JSON.stringify({ payload, signature }) + '\n' }

@@ -115,7 +115,7 @@ sh /tmp/jupen-install.sh
 
 - **Linux:** if the script says a library is missing, show the user the `apt` command it printed. They run it themselves.
 - **GNOME on Wayland:** the first time, GNOME asks twice, once to add the shortcut and once to let Jupen paste. Only the user can answer.
-- **macOS:** the user has to turn on Jupen in System Settings → Privacy & Security → Accessibility. On macOS 27.3 or newer the page is System & App Protection Override, where they can choose just the apps they write in, set to At Any Time. Without it Jupen can’t read the selection. Only they can do that. The app is not notarized, so after an update they may have to turn it off and on again.
+- **macOS:** the user has to turn on Jupen in System Settings → Privacy & Security → Accessibility. On macOS 27.3 or newer the page is System & App Protection Override: they click + and add Jupen, and can choose just the apps they write in, set to At Any Time. Without it Jupen can’t read the selection; the slip still opens, and the translation goes on the clipboard. Only they can do that. The app is not notarized, so after an update they may have to turn it off and on again, or on 27.3 remove it and add it again.
 
 Then go on with step 4. The window is already open, and the command is `~/.local/bin/jupen` instead of `& $jupen`. To remove it, run the same script with `--uninstall`; settings and keys stay.
 

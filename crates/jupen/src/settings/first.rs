@@ -131,6 +131,7 @@ pub(super) fn view(s: &Settings, stage: Stage, ink: &Ink) -> El {
                 .children(fine.map(|words| text(words).font(FINE).color(ink.mute))),
         )
         .children(s.notice.clone().map(|notice| text(notice).font(SMALL).color(ink.text).role("alert").px(MARGIN).pb(12.0).wrap()))
+        .children(super::missing(s, ink).map(|step| row().w_full().px(MARGIN).pb(12.0).child(step)))
         .child(row().w_full().px(MARGIN).pb(28.0).child(bar))
 }
 

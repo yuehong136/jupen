@@ -141,6 +141,12 @@ fn app() {
         }
         args.clear();
     }
+    #[cfg(all(target_os = "macos", debug_assertions))]
+    if let [hear, file] = args.as_slice()
+        && hear == "--hear"
+    {
+        return hear_a_file(file);
+    }
     // 任务栏和应用图标的右键列表。已经开着的话，参数会交给开着的那个，见 `on_open_args`。
     let mut write = false;
     if let [only] = args.as_slice()
@@ -213,7 +219,8 @@ fn app() {
     // Linux 的任务栏凭这个名字找到菜单里的那一项，图标也从那里来。
     #[cfg(target_os = "linux")]
     rune::set_app_id(brand::ID);
-    if !still {
+    // Mac 上还不到时候，见 `platform::prepare`。
+    if !still && cfg!(not(target_os = "macos")) {
         platform::prepare();
     }
     rune::run_windows_with(RunOptions { accessory: true }, move |_| -> Vec<AnyWindowSpec> {
@@ -349,12 +356,23 @@ fn app() {
             if let Some(events) = &first_write {
                 let _ = events.send(Event::Write);
             }
+            #[cfg(target_os = "macos")]
+            {
+                platform::prepare();
+                // 要靠系统听写的话，先让它把中文的识别包备好。
+                if !service.transcribes() {
+                    std::thread::spawn(platform::hear::able);
+                }
+            }
             // 走查程序在标准输出上等这一句。
             println!("准备好了，启动用了 {} 毫秒", began.elapsed().as_millis());
             log!("准备好了，{} 毫秒", began.elapsed().as_millis());
             update::landed();
         };
-        let blank = app.overlay(overlay("jupen-blank", KeyPolicy::OnDemand).on_key(view::key).on_created(ready), slip(true));
+        let blank = app.overlay(
+            overlay("jupen-blank", KeyPolicy::OnDemand).macos_level(UNDER_CANDIDATES).on_key(view::key).on_created(ready),
+            slip(true),
+        );
         if still {
             return vec![
                 WindowSpec::from_app("main", app).into(),
@@ -384,6 +402,7 @@ fn app() {
             turn: Arc::default(),
             job: Arc::default(),
             open: None,
+            owed: None,
             talk: None,
             again: false,
             watcher,
@@ -501,20 +520,65 @@ pub(crate) fn ask_to_be_allowed(window: &rune::AppHandle<settings::Settings>) {
         return;
     }
 
-    static ASKING: AtomicBool = AtomicBool::new(false);
-    let ask = if platform::by_app() { t!("main.ask_apps") } else { t!("main.ask") };
-    if platform::allowed() || ASKING.swap(true, Ordering::Relaxed) {
+    static WAITING: AtomicBool = AtomicBool::new(false);
+    if platform::allowed() {
         return;
     }
-    window.update(move |settings, _| settings.notice = Some(ask.into()));
+    let missing = if platform::by_app() { t!("main.ask_apps") } else { t!("main.ask") };
+    window.update(move |settings, _| settings.missing = Some(missing));
     window.open();
-    platform::ask();
+    let waiting = WAITING.swap(true, Ordering::Relaxed);
+    // 系统的弹窗出来一次就够了。27.3 起不弹窗，只是登记一下，点“+”时才找得到我们，所以每次都登记。
+    if !waiting || platform::by_app() {
+        platform::ask();
+    }
+    if waiting {
+        return;
+    }
     while !platform::allowed() {
         std::thread::sleep(Duration::from_secs(1));
     }
-    ASKING.store(false, Ordering::Relaxed);
-    window.update(move |settings, _| drop(settings.notice.take_if(|notice| notice == ask)));
+    WAITING.store(false, Ordering::Relaxed);
+    window.update(|settings, _| settings.missing = None);
 }
+
+/// 打开系统设置里允许朱批读字的那一页。只有 Mac 上会走到这里。
+pub(crate) fn open_access_page() {
+    let page = "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility";
+    if let Err(e) = std::process::Command::new("open").arg(page).spawn() {
+        log!("打不开系统设置：{e}");
+    }
+}
+
+/// 让系统自带的听写听一段录好的话，打出听到的字。只给 `scripts/hear-mac.sh` 用。
+#[cfg(all(target_os = "macos", debug_assertions))]
+fn hear_a_file(file: &str) {
+    let Ok(wave) = std::fs::read(file) else { return println!("没有这个文件") };
+    // 采样在 `data` 和它的长度后面。
+    let from = wave.windows(4).position(|name| name == b"data").map_or(0, |at| at + 8);
+    let sound: Vec<i16> = wave[from..].as_chunks::<2>().0.iter().map(|two| i16::from_le_bytes(*two)).collect();
+    let (say, heard) = std::sync::mpsc::channel();
+    // 和真的说话一样，一小段一小段地来。
+    std::thread::spawn(move || {
+        for piece in sound.chunks(1200) {
+            let _ = say.send(piece.to_vec());
+            std::thread::sleep(std::time::Duration::from_millis(50));
+        }
+    });
+    println!("会听：{}", platform::hear::able());
+    let began = std::time::Instant::now();
+    let mut pieces = 0;
+    let mut last = String::new();
+    let text = platform::hear::listen(&["Jupen".to_owned()], &heard, &mut |now| {
+        pieces += usize::from(now != last);
+        now.clone_into(&mut last);
+        true
+    });
+    println!("听到：{text:?}，中间变了 {pieces} 次，共 {} 毫秒", began.elapsed().as_millis());
+}
+
+/// Mac 上打字用的纸条放在这一层：比普通窗口高，比输入法的候选窗（第 20 层）低，不然选字时看不见候选。
+const UNDER_CANDIDATES: isize = 19;
 
 /// 右键列表里的两项，点了就是带着它再启动一次。
 const WRITE: &str = "--write";
@@ -565,7 +629,7 @@ const WINDOW_SCENES: &[(&str, fn(&mut settings::Settings))] = &[
     ("recording", |s| s.scene_recording()),
     ("ask", |s| {
         s.found(None);
-        s.notice = Some(t!("main.ask_apps").into());
+        s.missing = Some(t!("main.ask_apps"));
     }),
     ("trouble", |s| s.link = settings::Link::Trouble(pen::Trouble::NoMoney)),
     ("forget", |s| s.link = settings::Link::Forgetting),
@@ -654,6 +718,28 @@ const SLIP_SCENES: &[(&str, fn(&mut slip::Slip))] = &[
         s.frame.height = 420.0;
         s.compose();
         s.replying_to = Some(pen::DEMO_THEIRS.into());
+    }),
+    ("locked", |s| {
+        s.frame.grow_up = true;
+        s.frame.height = 420.0;
+        s.compose();
+        s.aside = Some(slip::Aside::Locked { some: false });
+    }),
+    ("locked-app", |s| {
+        typed(s, "尾款麻烦这两天安排一下");
+        s.aside = Some(slip::Aside::Locked { some: true });
+    }),
+    ("no-ears", |s| {
+        s.frame.grow_up = true;
+        s.frame.height = 420.0;
+        s.compose();
+        s.aside = Some(slip::Aside::Trouble(pen::Trouble::NoEars));
+    }),
+    ("ears-off", |s| {
+        s.frame.grow_up = true;
+        s.frame.height = 420.0;
+        s.compose();
+        s.aside = Some(slip::Aside::Trouble(pen::Trouble::EarsOff));
     }),
     ("mic", |s| {
         s.frame.grow_up = true;

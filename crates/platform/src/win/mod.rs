@@ -26,3 +26,21 @@ pub fn leave() {}
 pub fn allowed() -> bool {
     true
 }
+
+/// 最前面的软件也允许了。只有 Mac 会一个一个软件地分。
+pub fn allowed_here() -> bool {
+    true
+}
+
+/// 这个软件允许了。
+pub fn allowed_in(_: &target::Target) -> bool {
+    true
+}
+
+/// 只有 Mac 能单要一个软件的授权。
+pub fn ask_for(_: &target::Target) {}
+
+/// 诊断信息里要多说的，只有 Mac 有。
+pub fn state() -> String {
+    String::new()
+}

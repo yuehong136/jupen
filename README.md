@@ -98,7 +98,7 @@ The interface is in Chinese or English and follows your system. On Windows the s
 
 ## Bring your own model
 
-OpenAI is the default. DeepSeek, Qwen, Kimi, Zhipu, Doubao, OpenRouter, Ollama on your own machine, and any OpenAI-compatible address work too. Voice, read-back, and refine need OpenAI. The writing prompts can be edited in settings.
+OpenAI is the default. DeepSeek, Qwen, Kimi, Zhipu, Doubao, OpenRouter, Ollama on your own machine, and any OpenAI-compatible address work too. Read-back and refine need OpenAI. So does voice, except on a Mac, which can use its own dictation. The writing prompts can be edited in settings.
 
 ## What leaves your computer
 
@@ -116,13 +116,13 @@ The judges were two Claude reviewers, not bilingual people, so read these as a d
 
 ## Where it stands
 
-Version 0.1.0, and early.
+Version 0.1.1, and early.
 
 | | |
 | --- | --- |
 | **Windows** | Used daily. Replacing text is tested in Chrome, Edge, Notepad, Cursor, Windows Terminal, the classic console, and mintty. WeChat, Feishu, and WPS are untested. |
 | **Linux** | Preview. Tested on virtual desktops, not on a real one: X11 with Chrome, GTK and Qt apps, LXTerminal and xterm, and GNOME 50 on Wayland. On Wayland, GNOME asks you twice the first time: once for the shortcut and once for pasting. Live translation works on X11 only. KDE and other Wayland desktops are untested. |
-| **macOS** | Preview. A script opens it on GitHub’s Macs (macOS 15 and 26) and rewrites a line in TextEdit. Nobody has used it day to day yet, and other apps are untested. If you try it, [tell us what happened](https://github.com/yuehong136/jupen/issues/new/choose). It updates by hand: Jupen says when there is a new version. |
+| **macOS** | Preview. A script opens it on GitHub’s Macs (macOS 15 and 26), types Pinyin into the slip, and rewrites a line in TextEdit. Other apps, input methods from other makers, and macOS 27 are untested by us. Version 0.1.1 fixes what the first people to use it on their own Macs ran into. If you try it, [tell us what happened](https://github.com/yuehong136/jupen/issues/new/choose). It updates by hand: Jupen says when there is a new version. |
 
 When Jupen cannot confirm the text went in, it says so and leaves the English on your clipboard.
 

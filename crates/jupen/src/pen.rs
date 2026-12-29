@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::Duration;
 
+use platform::hear::Deaf;
 use serde_json::{Value, json};
 use ureq::tls::{RootCerts, TlsConfig};
 
@@ -100,8 +101,13 @@ pub enum Trouble {
     MicBlocked,
     MicMissing,
     MicBroken,
-    /// 换了别家的服务，没有听写。
+    /// 换了别家的服务，没有听写，系统也不会听。
     NoEars,
+    /// 系统会听，但用户没允许我们用。
+    EarsBlocked,
+    /// 系统会听，但用户把听写关了。
+    EarsOff,
+    EarsBroken,
     /// 密钥是对的，但没开写字的权限。
     NoScope,
     /// ChatGPT 的登录失效了。
@@ -124,6 +130,17 @@ impl From<platform::mic::Trouble> for Trouble {
     }
 }
 
+impl From<Deaf> for Trouble {
+    fn from(why: Deaf) -> Self {
+        match why {
+            Deaf::Unable => Self::NoEars,
+            Deaf::Blocked => Self::EarsBlocked,
+            Deaf::Off => Self::EarsOff,
+            Deaf::Broken => Self::EarsBroken,
+        }
+    }
+}
+
 impl Trouble {
     /// 只说用户能做什么。服务器的原话里可能带着密钥片段，不显示。
     pub fn say(self) -> &'static str {
@@ -142,6 +159,9 @@ impl Trouble {
             Self::MicMissing => t!("trouble.mic_missing"),
             Self::MicBroken => t!("trouble.mic_broken"),
             Self::NoEars => t!("trouble.no_ears"),
+            Self::EarsBlocked => t!("trouble.ears_blocked"),
+            Self::EarsOff => t!("trouble.ears_off"),
+            Self::EarsBroken => t!("trouble.ears_broken"),
             Self::NoScope => t!("trouble.no_scope"),
             Self::SignedOut => t!("trouble.signed_out"),
             Self::NoPlan => t!("trouble.no_plan"),
@@ -168,7 +188,8 @@ impl Trouble {
             Self::Theirs => "service_error",
             Self::Refused => "rejected",
             Self::CutOff => "cut_off",
-            Self::MicBlocked | Self::MicMissing | Self::MicBroken | Self::NoEars => "no_voice",
+            Self::MicBlocked | Self::MicMissing | Self::MicBroken => "no_voice",
+            Self::NoEars | Self::EarsBlocked | Self::EarsOff | Self::EarsBroken => "no_voice",
             Self::NoScope => "key_lacks_scope",
             Self::SignedOut => "signed_out",
             Self::NoPlan => "plan_not_allowed",
@@ -181,6 +202,10 @@ impl Trouble {
     pub fn remedy(self, service: Service) -> Option<(&'static str, &'static str)> {
         match self {
             Self::MicBlocked => MIC_PAGE.map(|page| (t!("remedy.open"), page)),
+            Self::EarsBlocked => {
+                Some((t!("remedy.open"), "x-apple.systempreferences:com.apple.preference.security?Privacy_SpeechRecognition"))
+            }
+            Self::EarsOff => Some((t!("remedy.open"), "x-apple.systempreferences:com.apple.Keyboard-Settings.extension")),
             Self::PlanSpent => Some((t!("remedy.usage"), USAGE_PAGE)),
             Self::BadKey | Self::NoScope => service.keys_page().map(|page| (t!("remedy.create"), page)),
             _ if !service.is_openai() || service.plan => None,
@@ -275,7 +300,7 @@ impl Pen {
         let pen = self.clone();
         thread::spawn(move || {
             if let Self::Live { pass: Pass::Key(key), service, ear, .. } = &*pen
-                && service.hears()
+                && service.transcribes()
             {
                 ear.warm_up(key);
             }
@@ -316,8 +341,8 @@ impl Pen {
     /// 听一段话，边听边把文字交给 `hear`。`sound` 断开就是说完了。`words`：用户自己的词，听写时提示一下。
     pub fn listen(&self, words: &[String], sound: &Receiver<Vec<i16>>, hear: &mut dyn FnMut(&str) -> bool) -> Result<String, Trouble> {
         match self {
-            Self::Live { pass: Pass::Key(key), service, ear, .. } if service.hears() => ear.listen(key, words, sound, hear),
-            Self::Live { .. } => Err(Trouble::NoEars),
+            Self::Live { pass: Pass::Key(key), service, ear, .. } if service.transcribes() => ear.listen(key, words, sound, hear),
+            Self::Live { .. } => Ok(platform::hear::listen(words, sound, hear)?),
             Self::Demo => Ok(demo_words(sound, hear)),
         }
     }
@@ -1445,7 +1470,7 @@ mod tests {
         };
         assert_eq!((failed("subscription_sharing_usage_limit_exceeded"), failed("whatever")), (Trouble::PlanSpent, Trouble::CutOff));
         let pen = Pen::new(String::new(), PLAN);
-        assert!(!pen.hears() && pen.moved(OPENAI).is_none(), "登录不能当密钥用");
+        assert!(!pen.service().transcribes() && pen.moved(OPENAI).is_none(), "登录不能当密钥用");
     }
 
     #[test]

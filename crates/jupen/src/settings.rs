@@ -166,6 +166,8 @@ pub struct Settings {
     switching: bool,
     /// 要用户知道的一件事，比如快捷键被占用了。
     pub notice: Option<String>,
+    /// Mac 上还差的那一步。办好以前一直说着，别的提示来了也不盖掉它。
+    pub missing: Option<&'static str>,
     /// 从什么时候开始等用户按新的快捷键。
     recording: Option<Instant>,
     /// 正在换谁来写，和填的地址、模型。
@@ -219,6 +221,7 @@ impl Settings {
             news: News::default(),
             switching: false,
             notice: None,
+            missing: None,
             recording: None,
             moving: false,
             address: TextEdit::new(""),
@@ -574,6 +577,7 @@ fn sentence(s: &Settings, ink: &Ink) -> El {
         .child(who)
         .child(stay)
         .children(s.notice.clone().map(|notice| text(notice).font(SMALL).color(ink.text).role("alert").pt(6.0).w_full().wrap()))
+        .children(missing(s, ink).map(|step| step.mt(14.0)))
 }
 
 /// 把一句话排开：字是字，空是能点的词。太长就折行，词后面的标点跟着词走，不会单独掉到下一行。
@@ -624,38 +628,44 @@ fn flow(words: &'static str, ink: &Ink, mut fill: impl FnMut(&str) -> Option<El>
     col().w_full().children(words.lines().map(line))
 }
 
+/// 要用户点一下的事：左边说清楚，右边是按钮。
+fn card(key: &'static str, ink: &Ink) -> El {
+    row().key(key).w_full().pl(20.0).pr(12.0).py(12.0).gap(16.0).items_center().radius(10.0).fill(ink.paper).border(1.0, ink.line)
+}
+
+fn pill(key: &'static str, label: &'static str, ink: &Ink) -> El {
+    el().key(key)
+        .hit()
+        .role("button")
+        .focusable(true)
+        .focus_ring(2.0, 2.0, ink.text)
+        .shrink_by(0.0)
+        .px(16.0)
+        .h(36.0)
+        .items_center()
+        .radius(18.0)
+        .fill(ink.text)
+        .hover_fill(ink.text.alpha(0.85))
+        .child(text(label).font(SMALL).color(ink.desk))
+}
+
+/// Mac 上还差的那一步：说清去哪里点，旁边就是去那里的按钮。
+fn missing(s: &Settings, ink: &Ink) -> Option<El> {
+    let words = text(s.missing?).font(SMALL).color(ink.text).grow(1.0).min_w(0.0).wrap();
+    let go = pill("allow", t!("remedy.open"), ink).on_press(|_: &mut Settings| crate::open_access_page());
+    Some(card("missing", ink).role("alert").child(words).child(go))
+}
+
 /// 新版备好了：改了什么，点一下换上。
 fn fresh(release: &Release, switching: bool, ink: &Ink) -> El {
     let words = if release.notes.is_empty() { t!("settings.small_fixes").into() } else { release.notes.join(t!("stop")) };
     let action = if switching {
         text(t!("update.switching")).font(FINE).color(ink.mute).role("status").px(14.0)
     } else {
-        el().key("switch")
-            .hit()
-            .role("button")
-            .focusable(true)
-            .focus_ring(2.0, 2.0, ink.text)
-            .px(16.0)
-            .h(36.0)
-            .items_center()
-            .radius(18.0)
-            .fill(ink.text)
-            .hover_fill(ink.text.alpha(0.85))
-            .on_press(|s: &mut Settings| s.switch_over())
-            .child(text(update::act()).font(SMALL).color(ink.desk))
+        pill("switch", update::act(), ink).on_press(|s: &mut Settings| s.switch_over())
     };
-    row()
-        .key("fresh")
+    card("fresh", ink)
         .role("status")
-        .w_full()
-        .pl(20.0)
-        .pr(12.0)
-        .py(12.0)
-        .gap(16.0)
-        .items_center()
-        .radius(10.0)
-        .fill(ink.paper)
-        .border(1.0, ink.line)
         .child(
             col()
                 .grow(1.0)
@@ -1011,8 +1021,14 @@ fn fine_print(s: &Settings, ink: &Ink) -> El {
         t!("settings.fine.other", vault = brand::vault(), host = service.host())
     };
     let habit = t!("settings.fine.habit");
-    let mic = t!("settings.fine.mic");
+    // 这家不会听、系统会听的，说清是谁在听。
+    let mic = if service.transcribes() {
+        t!("settings.fine.mic").to_owned()
+    } else {
+        [t!("settings.fine.mic"), t!("settings.fine.system_ears")].join(t!("gap"))
+    };
     let cost = match (service == OPENAI, s.setup.is_english()) {
+        _ if service.plan && service.hears() => t!("settings.fine.cost_plan_mac"),
         _ if service.plan => t!("settings.fine.cost_plan"),
         (true, true) => t!("settings.fine.cost"),
         (true, false) => t!("settings.fine.cost_untested"),
@@ -1021,7 +1037,7 @@ fn fine_print(s: &Settings, ink: &Ink) -> El {
     col()
         .w_full()
         .child(line(&whose))
-        .child(if service.hears() { line(&[mic, habit].join(t!("gap"))) } else { line(habit) })
+        .child(if service.hears() { line(&[&mic, habit].join(t!("gap"))) } else { line(habit) })
         .child(line(cost))
         .child(version(s, ink))
 }

@@ -2,7 +2,33 @@
 
 What changed in each version, in English and then in Chinese. Both go on the release page.
 
-先写英文，再在“### 中文”下面写中文，写用户看得懂的话。装好的朱批只把中文里“- ”开头的几条显示在更新提示里。
+先写英文，再在“### 中文”下面写中文，写用户看得懂的话。“- ”开头的几条会显示在装好的朱批的更新提示里，跟着界面的语言。
+
+## 0.1.1
+
+Mostly fixes for macOS, from the first people who tried it.
+
+- On macOS, the shortcut now always opens the slip. If macOS hasn’t allowed Jupen to read other apps yet, you can still write there, and a button takes you to the right page in System Settings
+- On macOS 27.3 and newer, Jupen works when you allow it in only some apps
+- On macOS, the slip no longer covers the input method’s candidate window
+- On macOS, you can type Chinese in the slip again. Pinyin used to come out as plain letters, because Jupen asked about the keyboard too early when it started
+- On macOS, holding the shortcut to speak works with every provider. If yours has no dictation, your Mac’s own takes over, with no key and no cost
+- On other systems, if your provider can’t take dictation, the slip says what you need instead of offering to try again
+- After you allow Jupen in System Settings, go back to your app and it picks up where you left off
+- Update notes follow the language of the interface
+
+### 中文
+
+主要是修好第一批用 Mac 的人遇到的问题。
+
+- Mac 上按快捷键，一定会打开纸条。系统还没允许朱批读别的软件时，也能先在上面写，旁边的按钮带你去系统设置里允许
+- macOS 27.3 起，只允许几个软件也能用
+- Mac 上纸条不再盖住输入法的候选窗
+- Mac 上能在纸条里打中文了。以前朱批启动时问键盘问得太早，拼音只打得出字母
+- Mac 上接哪家服务都能按住说话。它不会听写的话，就用系统自带的，不要密钥，也不花钱
+- 别的系统上，接的服务不能听写时，说清楚要什么，不再让你白试一次
+- 在系统设置里允许以后，切回原来的软件，朱批自动接着写
+- 更新说明跟着界面的语言
 
 ## 0.1.0
 

@@ -93,8 +93,13 @@ impl Service {
     }
 
     /// 听写也只有 OpenAI 有，而且 ChatGPT 套餐里不含。
-    pub fn hears(self) -> bool {
+    pub fn transcribes(self) -> bool {
         self.is_openai() && !self.plan
+    }
+
+    /// 能不能按住说话。这家不会听时，看系统自己会不会。
+    pub fn hears(self) -> bool {
+        self.transcribes() || platform::hear::able()
     }
 
     pub fn is_openrouter(self) -> bool {
@@ -161,7 +166,7 @@ mod tests {
             assert!(service.keys_page().is_some() || service.is_local());
         }
         assert_eq!(Service::new("https://gateway.example/v1", "").unwrap().name(), "gateway.example");
-        assert!(OPENAI.hears() && PLAN.is_openai() && !PLAN.hears());
+        assert!(OPENAI.transcribes() && PLAN.is_openai() && !PLAN.transcribes());
     }
 
     #[test]

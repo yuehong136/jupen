@@ -44,6 +44,8 @@ const LONGEST: Duration = Duration::from_secs(300);
 pub const MOST: usize = 6000;
 /// 换说话对象时，停手这么久才去重写，免得连按几下就发几次请求。
 const SETTLE: Duration = Duration::from_millis(350);
+/// 点了“去允许”以后，等用户在系统设置里弄好，最多等这么久。
+const PERMITTING: Duration = Duration::from_secs(300);
 /// 设置页里列出最近用过的这么多个软件，点一下就在里面边打边译。
 const MOST_NEARBY: usize = 5;
 
@@ -138,6 +140,8 @@ pub struct Desk {
     /// 第几件活。笔每写一步都核对：又交了新的，旧的就停。
     pub job: Arc<AtomicU64>,
     pub open: Option<Open>,
+    /// 用户从这个软件里点了“去允许”，和点的时候。允许了、回来了，就接着做。
+    pub owed: Option<(Target, Instant)>,
     /// 正在录音。扔掉它就停。
     pub talk: Option<Sender<()>>,
     /// 快捷键按下时纸条已经开着，松开时再看是要重来，还是刚说完话。
@@ -190,6 +194,7 @@ impl Desk {
                 Event::Heard(Heard::Moved) => {
                     self.moved();
                     self.arrived();
+                    self.resume();
                 }
                 Event::Live(Act::Write(passage)) => self.write_along(passage),
                 Event::Live(_) => {
@@ -442,19 +447,18 @@ impl Desk {
             self.settings.open();
             return self.settings.update(|settings, tx| settings.first_stroke(tx));
         }
-        // Mac 上没有授权就什么也读不到，与其没反应，不如说清楚差哪一步。
-        if cfg!(target_os = "macos") && !platform::allowed() {
-            let settings = self.settings.clone();
-            thread::spawn(move || crate::ask_to_be_allowed(&settings));
-            return self.settings.open();
-        }
         let began = Instant::now();
-        let Some(capture) = capture(Reading::Auto, TAP) else { return };
+        // Mac 上没有授权就读不到选中的字。照样给一张空白的纸，写好放进剪贴板，墨条上说清还差哪一步。
+        let locked = (!platform::allowed_here()).then(|| Aside::Locked { some: platform::allowed() });
+        if locked.is_some() {
+            log!("系统没允许读字：{}", platform::state());
+        }
+        let Some(capture) = capture(if locked.is_some() { Reading::AskOnly } else { Reading::Auto }, TAP) else { return };
         // 密码框里不出现，也不读取。我们自己的纸条开着时，再按一次不算。
         if capture.password || matches!(capture.target.kind, Kind::Own | Kind::Shell) {
             return;
         }
-        self.unfold(capture, began, false);
+        self.unfold(capture, began, locked.is_some(), locked);
     }
 
     /// 从任务栏或应用图标的右键列表里点的“写一句”。没有哪个软件等着接，写好就放进剪贴板。
@@ -464,12 +468,12 @@ impl Desk {
         }
         let began = Instant::now();
         if let Some(capture) = platform::blank() {
-            self.unfold(capture, began, true);
+            self.unfold(capture, began, true, None);
         }
     }
 
-    /// 把纸条打开。`to_clipboard`：写好了放进剪贴板，不往软件里写。
-    fn unfold(&mut self, capture: Capture, began: Instant, to_clipboard: bool) {
+    /// 把纸条打开。`to_clipboard`：写好了放进剪贴板，不往软件里写。`aside`：空白的纸上，墨条先说这一句。
+    fn unfold(&mut self, capture: Capture, began: Instant, to_clipboard: bool, aside: Option<Aside>) {
         let read = began.elapsed();
         // 看着对方的话，点进回复框又按了 Alt E：接下来写的是回复。
         let answering = self
@@ -528,7 +532,10 @@ impl Desk {
                 _ if refusal.is_some() => slip.tell(refusal.unwrap_or_default(), false),
                 Some(text) if reading => slip.read(text),
                 Some(text) => slip.begin(text),
-                None => slip.compose(),
+                None => {
+                    slip.compose();
+                    slip.aside = aside;
+                }
             }
             slip.replying_to = answering;
             slip.meet(usual, people);
@@ -862,6 +869,25 @@ impl Desk {
                 }
                 self.close();
             }
+            Todo::Settings => {
+                self.close();
+                self.settings.open();
+            }
+            Todo::Allow => {
+                let target = self.open.as_ref().map(|open| open.capture.target.clone());
+                self.close();
+                let settings = self.settings.clone();
+                // 一个软件都没允许过：设置窗口里也说清怎么点，允许了自己会收起来。
+                if !platform::allowed() {
+                    thread::spawn(move || crate::ask_to_be_allowed(&settings));
+                }
+                if let Some(target) = target {
+                    platform::ask_for(&target);
+                    self.owed = Some((target.clone(), Instant::now()));
+                    thread::spawn(move || tell_when_allowed(&target));
+                }
+                crate::open_access_page();
+            }
         }
     }
 
@@ -933,7 +959,7 @@ impl Desk {
         let (message, good) = if astray && matches!(report.outcome, Outcome::Copied(_)) {
             (t!("done.changed").into(), false)
         } else if open.reply && matches!(report.outcome, Outcome::Copied(_)) {
-            (t!("done.reply", paste = brand::PASTE), true)
+            (if open.theirs.is_some() { t!("done.reply", paste = brand::PASTE) } else { t!("done.ready", paste = brand::PASTE) }, true)
         } else {
             explain(&report, open.capture.selected.is_some())
         };
@@ -964,6 +990,19 @@ impl Desk {
             thread::sleep(after);
             let _ = events.send(Event::Fade(turn));
         });
+    }
+
+    /// 从系统设置允许完、回到原来的软件：接着做刚才被拦下的那件事，不用再按一次快捷键。
+    fn resume(&mut self) {
+        let Some((target, since)) = &self.owed else { return };
+        if since.elapsed() > PERMITTING {
+            self.owed = None;
+        } else if self.open.is_none() && Target::foreground().is_some_and(|front| front.app == target.app) && platform::allowed_in(target) {
+            self.owed = None;
+            // 刚切回来，等光标回到原来的地方。
+            thread::sleep(SETTLE);
+            self.summon();
+        }
     }
 
     /// 切到别的窗口就收起来：不收的话，别处的 Enter 也会被占着。
@@ -1075,6 +1114,20 @@ fn anchor(place: Place) -> Anchor {
         },
         Place::Caret(area) => Anchor::Beside(spot(area)),
         Place::Mouse(x, y) => Anchor::Beside(Spot { left: x, top: y, right: x, bottom: y }),
+    }
+}
+
+/// 用户在系统设置里允许了，就告诉他可以回去了。那时最前面的是系统设置，他看不出成没成。
+fn tell_when_allowed(target: &Target) {
+    /// 又点了一次“去允许”，前一次就不用等了。
+    static LATEST: AtomicU64 = AtomicU64::new(0);
+    let (mine, began) = (LATEST.fetch_add(1, Ordering::Relaxed) + 1, Instant::now());
+    while began.elapsed() < PERMITTING && LATEST.load(Ordering::Relaxed) == mine {
+        if platform::allowed_in(target) {
+            install::notify(t!("main.allowed"), t!("main.allowed_more"));
+            return;
+        }
+        thread::sleep(Duration::from_secs(1));
     }
 }
 

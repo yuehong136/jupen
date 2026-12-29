@@ -17,10 +17,12 @@ objc2-app-kit = "0.3.2"
 objc2-application-services = "0.3.2"
 objc2-audio-toolbox = "0.3.2"
 objc2-av-foundation = "0.3.2"
+objc2-avf-audio = "0.3.2"
 objc2-core-audio-types = "0.3.2"
 objc2-core-foundation = "0.3.2"
 objc2-core-graphics = "0.3.2"
 objc2-foundation = "0.3.2"
+objc2-speech = "0.3.2"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 rune-dbus = { git = "https://github.com/anomalyco/rune", rev = "591bc516d500b169855c176a50eab40f38c11dec" }

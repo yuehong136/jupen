@@ -28,6 +28,12 @@ jobs:
         run: cargo build --locked -p jupen --features snap
       - name: Look
         run: sh scripts/look-mac.sh
+      - name: Type Pinyin into the slip
+        if: always()
+        run: sh scripts/type-mac.sh target/debug/jupen look/type
+      - name: Take dictation
+        if: always()
+        run: sh scripts/hear-mac.sh target/debug/jupen look/hear
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

@@ -26,6 +26,7 @@ const info = build => `<?xml version="1.0" encoding="UTF-8"?>
   </dict></array>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSMicrophoneUsageDescription</key><string>按住快捷键说话时，朱批才录音，松手就停。</string>
+  <key>NSSpeechRecognitionUsageDescription</key><string>接的 AI 服务不会听写时，朱批用 Mac 自带的听写听你说话。</string>
 </dict></plist>
 `
 

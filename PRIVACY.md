@@ -5,7 +5,7 @@ Jupen has no server, no account of its own, and no analytics. This page lists ev
 | What | Where it goes | When |
 | --- | --- | --- |
 | The text you selected or typed, the message you are answering, and who it is for. With it go up to 40 saved terms found in the text, up to 6 of your standing requests, and the names and notes of up to 6 people you write to, so it can tell who this is for | The AI provider you chose | When you press Alt E, or run `jupen write` or `jupen read` |
-| Your voice, with up to 50 saved terms and names so they are heard right | OpenAI | While you hold Alt E to speak |
+| Your voice, with up to 50 saved terms and names so they are heard right | OpenAI, if you use an OpenAI key. With any other provider, only a Mac can take dictation: it does the listening itself, or sends the sound to Apple if it can’t | While you hold Alt E to speak |
 | The paragraph you are writing | The AI provider you chose | After you pause, only in apps where you turned on live translation. It is off by default |
 | Your API key | The provider it belongs to | With each request |
 | A request for the update list, and the new version | GitHub | At startup and every four hours |
