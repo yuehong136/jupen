@@ -867,6 +867,10 @@ const SLIP_SCENES: &[(&str, fn(&mut slip::Slip))] = &[
         scene(s, 4);
         s.press(slip::Press::Reader);
     }),
+    ("reader-sourced", |s| {
+        scene(s, 4);
+        s.reader = reader::Reader::from_id("opensource+source").unwrap_or_default();
+    }),
     ("reader-guessed", |s| {
         scene(s, 4);
         s.reader = reader::Reader { guessed: true, ..reader::Reader::named("王总", "").unwrap_or_default() };

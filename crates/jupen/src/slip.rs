@@ -107,6 +107,12 @@ pub fn is_foreign(text: &str) -> bool {
     theirs * 4 > chinese || words > chinese * 2
 }
 
+/// 中文原文在前，英文引用在下面：uv、rust-analyzer、DuckDB 都这样要求。
+fn with_source(source: &str, english: &str) -> String {
+    let quoted: Vec<String> = english.trim().lines().map(|line| format!("> {line}").trim_end().to_owned()).collect();
+    format!("{}\n\n{}", source.trim(), quoted.join("\n"))
+}
+
 /// 里面有没有中文。
 pub fn has_chinese(text: &str) -> bool {
     matches!(scripts(text), (1.., 0))
@@ -649,8 +655,13 @@ impl Slip {
 
     /// 换成下一个说话对象。已经有英文就在它上面改，没有就从头写。
     fn next_reader(&mut self) -> Todo {
-        let all: Vec<Reader> = AUDIENCES.iter().map(Reader::from).chain(self.people.iter().cloned()).collect();
-        self.reader = match all.iter().position(|reader| reader.name == self.reader.name) {
+        let presets = AUDIENCES.iter().map(Reader::from).flat_map(|who| {
+            let sourced = who.may_be_sourced().then(|| Reader { sourced: true, ..who.clone() });
+            [Some(who), sourced].into_iter().flatten()
+        });
+        let all: Vec<Reader> = presets.chain(self.people.iter().cloned()).collect();
+        let before = self.reader.clone();
+        self.reader = match all.iter().position(|reader| (&reader.name, reader.sourced) == (&before.name, before.sourced)) {
             // 猜错了，按一下先回到平时的那个。
             _ if self.reader.guessed && self.reader.name != self.usual.name => self.usual.clone(),
             Some(at) => all[(at + 1) % all.len()].clone(),
@@ -661,6 +672,8 @@ impl Slip {
         self.aside = None;
         let task = match self.phase {
             Phase::Composing => None,
+            // 只是多贴一份原文，英文不用重写。
+            _ if self.reader.name == before.name => None,
             Phase::Draft | Phase::Polishing => {
                 self.phase = Phase::Draft;
                 Some(self.task(None))
@@ -751,7 +764,7 @@ impl Slip {
     fn write(&mut self, text: String) -> Todo {
         self.queued = false;
         self.phase = Phase::Writing;
-        Todo::Write(text)
+        Todo::Write(if self.reader.sourced && has_chinese(&self.source) { with_source(&self.source, &text) } else { text })
     }
 
     pub fn press(&mut self, press: Press) -> Todo {
@@ -1347,11 +1360,24 @@ mod tests {
 
         // 还在打字时，只换对象，不急着写。
         s.compose();
+        assert_eq!(s.press(Press::Reader), Todo::Address(Reader::from_id("opensource+source").unwrap(), None));
         assert_eq!(s.press(Press::Reader), Todo::Address((&AUDIENCES[3]).into(), None));
         assert_eq!(s.press(Press::Reader), Todo::Address((&AUDIENCES[0]).into(), None));
         // 看对方的话时没有“说给谁”。
         s.read("Hello there".into());
         assert_eq!(s.press(Press::Reader), Todo::Nothing);
+    }
+
+    #[test]
+    fn open_source_can_get_the_original_with_the_english_quoted_below() {
+        let mut s = polished();
+        s.reader = Reader::from_id("opensource").unwrap();
+        s.take(Step::Final("Let's hold off.\n\nThanks!".into()));
+        s.take(Step::Guesses(Vec::new()));
+        let Todo::Address(who, None) = s.press(Press::Reader) else { panic!("英文没变，不用重写") };
+        assert_eq!((who.saved().as_str(), &s.phase), ("opensource+source", &Phase::Ready));
+        let source = s.source.clone();
+        assert_eq!(s.press(Press::Enter), Todo::Write(format!("{source}\n\n> Let's hold off.\n>\n> Thanks!")));
     }
 
     #[test]
@@ -1366,9 +1392,9 @@ mod tests {
         assert_eq!((who.name.as_str(), who.guessed, task.settled), ("客户", false, true), "猜错了按一下，回到平时的");
         s.take(guess("房东", true));
         assert_eq!(s.reader.name, "客户", "用户选过了，晚到的猜测不算");
-        s.press(Press::Reader);
-        s.press(Press::Reader);
-        s.press(Press::Reader);
+        for _ in 0..4 {
+            s.press(Press::Reader);
+        }
         assert_eq!(s.reader.name, "王总", "说给过的人也在里面");
         let Todo::Meet(who) = s.take(guess("投资人", false)) else { panic!("亲口说的要记住") };
         assert_eq!((who.name.as_str(), s.reader.name.as_str()), ("投资人", "投资人"));

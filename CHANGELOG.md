@@ -4,6 +4,14 @@ What changed in each version, in English and then in Chinese. Both go on the rel
 
 先写英文，再在“### 中文”下面写中文，写用户看得懂的话。“- ”开头的几条会显示在装好的朱批的更新提示里，跟着界面的语言。
 
+## 0.1.3
+
+- Writing for open source, press `Tab` once more to paste your Chinese too, with the English quoted under it. Projects such as [uv](https://github.com/astral-sh/.github/blob/main/AI_POLICY.md) ask for this when you translate with AI. Jupen remembers it for GitHub
+
+### 中文
+
+- 写给开源社区时，再按一下 `Tab`，中文原文也一起贴上，英文引用在下面。[uv](https://github.com/astral-sh/.github/blob/main/AI_POLICY.md) 这样的项目要求用 AI 翻译的人这么写。选过一次，在 GitHub 上就一直这样
+
 ## 0.1.2
 
 Updates stay out of your way, and setting up on a Mac takes fewer clicks.

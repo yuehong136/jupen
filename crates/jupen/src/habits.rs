@@ -220,9 +220,10 @@ impl Habits {
 
     /// `key`：`reader` 说的“按什么记着”。
     pub fn remember_reader(&mut self, key: &str, reader: &Reader) -> io::Result<()> {
-        put(&mut self.readers, key, Some(reader.id()));
+        let who = reader.saved();
+        put(&mut self.readers, key, Some(&who));
         let note = t!("habits.file.readers");
-        self.save(READERS, note, key, Some(reader.id()))
+        self.save(READERS, note, key, Some(&who))
     }
 
     /// 按名字找人：四种常见的，写中文或文件里的叫法都行；别的就是一个名字。

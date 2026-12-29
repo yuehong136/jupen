@@ -17,11 +17,16 @@ pub struct Reader {
     pub about: String,
     /// 是猜的，用户还没说过。
     pub guessed: bool,
+    /// 贴的时候中文原文也附上，英文引用在下面。不少开源项目要求用 AI 翻译的人这样写。
+    pub sourced: bool,
 }
+
+/// 附原文的只有开源社区。文件里写成 `opensource+source`。
+const SOURCED: &str = "+source";
 
 impl From<&Choice> for Reader {
     fn from(choice: &Choice) -> Self {
-        Self { name: choice.name.into(), about: String::new(), guessed: false }
+        Self { name: choice.name.into(), about: String::new(), guessed: false, sourced: false }
     }
 }
 
@@ -39,11 +44,14 @@ impl Reader {
         let fits = |text: &str, longest| text.chars().count() <= longest && !text.contains(['=', '＝']);
         let good = !name.is_empty() && fits(&name, LONGEST_NAME) && !name.starts_with('#') && name != EVERYONE;
         let about = if fits(&about, LONGEST_NOTE) && about != name { about } else { String::new() };
-        good.then_some(Self { name, about, guessed: false })
+        good.then_some(Self { name, about, guessed: false, sourced: false })
     }
 
     /// 从文件里读回来。
     pub fn from_id(id: &str) -> Option<Self> {
+        if let Some(who) = id.strip_suffix(SOURCED).and_then(Self::from_id).filter(Self::may_be_sourced) {
+            return Some(Self { sourced: true, ..who });
+        }
         AUDIENCES.iter().find(|choice| choice.id() == id).map(Self::from).or_else(|| Self::named(id, ""))
     }
 
@@ -56,9 +64,19 @@ impl Reader {
         self.preset().map_or(&self.name, |choice| choice.id())
     }
 
+    pub fn may_be_sourced(&self) -> bool {
+        self.id() == "opensource"
+    }
+
+    /// 记在文件里的写法，连要不要附原文一起。
+    pub fn saved(&self) -> String {
+        [self.id(), if self.sourced { SOURCED } else { "" }].concat()
+    }
+
     /// 界面上的叫法。用户自己起的名字照原样。
     pub fn label(&self) -> &str {
         match self.preset() {
+            Some(_) if self.sourced => t!("reader.sourced"),
             Some(choice) => choice.label(),
             None => &self.name,
         }
@@ -98,5 +116,15 @@ mod tests {
         let client = Reader::from_id("client").unwrap();
         assert_eq!((client.name.as_str(), client.id()), ("客户", "client"));
         assert_eq!(client.prompt(), AUDIENCES[1].prompt, "评测过的说明一个字不改");
+    }
+
+    #[test]
+    fn keeping_the_original_changes_what_is_pasted_not_what_is_asked() {
+        let sourced = Reader::from_id("opensource+source").unwrap();
+        let plain = Reader::from_id("opensource").unwrap();
+        assert!(sourced.sourced && !plain.sourced);
+        assert_eq!((sourced.id(), sourced.prompt()), (plain.id(), plain.prompt()), "给模型看的不变");
+        assert_eq!((sourced.saved(), plain.saved()), ("opensource+source".into(), "opensource".into()));
+        assert!(Reader::from_id("client+source").is_none_or(|who| !who.sourced), "只有开源社区能附原文");
     }
 }
