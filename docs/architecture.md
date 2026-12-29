@@ -9,8 +9,9 @@ flowchart LR
   C --> D["Polish"]
   D --> E["Mark guesses<br>or ask one question"]
   D --> F["Read back<br>by a second model"]
+  F --> K["Compare with<br>what you said"]
   E --> G["Slip over your line"]
-  F --> G
+  K --> G
   G -->|Enter| H["Write back<br>and check"]
 ```
 
@@ -25,6 +26,7 @@ Each message takes several short requests instead of one long one.
 | Guesses | Chinese and the final English | done at 3.6 s |
 | Question | Short messages only, in parallel with the guesses | 1.5 s after the final English |
 | Read back | The final English and nothing else | about 0.5 s after the final English |
+| Compare | Chinese, the final English and the read-back | about 1.3 s after the read-back |
 
 Splitting it up won 66% of decided comparisons against a plain prompt. Doing everything in one request won 49%, and writing the marks in the same request made the English worse every time we tried. The numbers and sources are in [findings.md](../evals/findings.md) (Chinese).
 
@@ -33,6 +35,8 @@ The prompts are in [`prompts/`](../prompts/README.md). They are compiled into th
 **Guesses.** The model goes through seven kinds of ambiguity: which day, how many, who does it, what it refers to, whether it is finished, how far it reaches, and which sense of a word. It has to name evidence that settles each one. The app then drops anything that has evidence.
 
 **Read back.** A different model gets only the English, so it cannot fill gaps from the Chinese. If the English is off, its Chinese is off too, and you can see it.
+
+**Compare.** The writing model then checks the read-back against your Chinese. When a fact, a promise or the tone drifted, that part gets a red line and a number that puts it right. It points out one part at most, and stays quiet about differences that don’t matter: in our tests it found all 24 drifted messages, and one key press fixed all 24. In 120 real translations it spoke up 7 times.
 
 ## Putting it back
 

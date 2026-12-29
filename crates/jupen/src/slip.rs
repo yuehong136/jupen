@@ -67,6 +67,8 @@ pub struct Task {
     pub unsettled: bool,
     /// 边打边译：用户没开口要，能省的先省，细看时再补。
     pub live: bool,
+    /// 最后一条要求是朱批替用户写的：改走样的那一处。不是用户的说话习惯，不用学。
+    pub mending: bool,
 }
 
 impl Task {
@@ -88,6 +90,15 @@ impl Task {
 
 /// 换了说话对象时，替用户写的那条要求。
 const SAY_TO: &str = "现在是说给";
+
+/// 对方会读到的，有一处不是用户的意思。
+#[derive(Clone, Debug, PartialEq)]
+pub struct Drift {
+    /// 回读里的哪几个字。
+    pub range: Range<usize>,
+    /// 用户本来想说的。
+    pub meant: String,
+}
 
 /// 汉字、假名和谚文各有几个。
 fn scripts(text: &str) -> (usize, usize) {
@@ -184,6 +195,12 @@ pub enum Step {
         english: String,
         chinese: String,
     },
+    /// 这段英文会被读成 `heard`，可用户的意思是 `meant`。
+    Drift {
+        english: String,
+        heard: String,
+        meant: String,
+    },
     /// 从话里看出来是说给谁的。
     Reader(Reader),
     Failed(Trouble),
@@ -240,13 +257,14 @@ pub enum Todo {
     Settings,
 }
 
-/// 一版英文，和跟着它的朱批、问题、回读。
+/// 一版英文，和跟着它的朱批、问题、回读、走样的地方。
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Version {
     english: String,
     guesses: Vec<Guess>,
     question: Option<Question>,
     back: String,
+    drift: Option<Drift>,
     marked: bool,
 }
 
@@ -276,6 +294,8 @@ pub struct Slip {
     pub replying_to: Option<String>,
     /// 对方会读到什么。还没来就是空的。
     pub back: String,
+    /// `back` 里走样的那一处。
+    pub drift: Option<Drift>,
     /// 说给谁听。
     pub reader: Reader,
     /// 平时在这个软件里说给谁。
@@ -344,6 +364,7 @@ impl Slip {
             live: false,
             replying_to: None,
             back: String::new(),
+            drift: None,
             reader: Reader::default(),
             usual: Reader::default(),
             people: Vec::new(),
@@ -373,7 +394,7 @@ impl Slip {
         self.guesses.clear();
         self.question = None;
         self.fresh.clear();
-        self.back.clear();
+        self.unread();
         self.ear = None;
         self.reading = false;
         self.live = false;
@@ -406,7 +427,14 @@ impl Slip {
             manners: Vec::new(),
             unsettled: false,
             live: false,
+            mending: false,
         }
+    }
+
+    /// 英文换了，原来的回读不算数了。
+    fn unread(&mut self) {
+        self.back.clear();
+        self.drift = None;
     }
 
     /// 边打边译的那一段。
@@ -546,7 +574,14 @@ impl Slip {
                 self.phase = Phase::Ready;
             }
             // 等的时候换过词，就不是这段英文的回读了。
-            Step::Back { english, chinese } if english == self.english => self.back = chinese,
+            Step::Back { english, chinese } if english == self.english => (self.back, self.drift) = (chinese, None),
+            Step::Drift { english, heard, meant } if english == self.english => {
+                // 指得准才画：找不到，或者不止一处，就当没有。
+                let mut found = self.back.match_indices(&heard).map(|(at, _)| at);
+                if let (Some(at), None) = (found.next().filter(|_| !heard.is_empty()), found.next()) {
+                    self.drift = Some(Drift { range: at..at + heard.len(), meant });
+                }
+            }
             // 标注没成不耽误用：定稿照样能写。
             Step::Failed(_) if self.phase == Phase::Marking => return self.take(Step::Unmarked),
             // 没改成，原来的英文还在，照样能写。
@@ -729,6 +764,7 @@ impl Slip {
             guesses: std::mem::replace(&mut self.guesses, new.guesses),
             question: std::mem::replace(&mut self.question, new.question),
             back: std::mem::replace(&mut self.back, new.back),
+            drift: std::mem::replace(&mut self.drift, new.drift),
             marked: std::mem::replace(&mut self.marked, new.marked),
         }
     }
@@ -758,7 +794,27 @@ impl Slip {
 
     /// 现在有几个数字键管用。
     pub fn digits(&self) -> usize {
-        self.question.as_ref().map_or(self.guesses.len(), |question| question.answers.len())
+        let mending = usize::from(self.mending().is_some());
+        self.question.as_ref().map_or(self.guesses.len() + mending, |question| question.answers.len())
+    }
+
+    /// 改走样的那一处，按第几个数字。还在标注时不能按，在问问题时先答问题。
+    pub fn mending(&self) -> Option<usize> {
+        (self.drift.is_some() && self.phase == Phase::Ready && self.question.is_none()).then_some(self.guesses.len())
+    }
+
+    /// 照用户本来的意思，改走样的那一处。
+    fn mend(&mut self) -> Todo {
+        let Some(drift) = &self.drift else { return Todo::Nothing };
+        self.notes.push(format!(
+            "“{}”走样了，对方会误会。我的意思是“{}”，照这个改，别的不动",
+            &self.back[drift.range.clone()],
+            drift.meant
+        ));
+        self.aside = None;
+        self.refining = false;
+        self.phase = Phase::Revising;
+        Todo::Translate(Task { mending: true, ..self.task(Some(self.english.clone())) })
     }
 
     fn write(&mut self, text: String) -> Todo {
@@ -833,12 +889,13 @@ impl Slip {
             (Press::Guess(index), Phase::Ready) if self.question.is_some() => self.answer(index),
             (Press::Guess(index), Phase::Ready) if index < self.guesses.len() => {
                 self.swap(index);
-                self.back.clear();
+                self.unread();
                 self.aside = None;
                 let guess = &self.guesses[index];
                 let chosen = (guess.picked != 0).then(|| guess.readings[guess.picked].1.clone());
                 Todo::Swapped { chinese: guess.source.clone(), chosen, english: self.english.clone() }
             }
+            (Press::Guess(index), Phase::Ready) if self.mending() == Some(index) => self.mend(),
             (Press::Keep, _) if self.offering() => {
                 self.aside = None;
                 Todo::Keep
@@ -940,6 +997,7 @@ impl Slip {
             Phase::Revising => t!("slip.revise").into(),
             Phase::Ready if let Some(question) = &self.question => t!("slip.asked", what = question.answers[0].0),
             Phase::Ready if self.loses_things() => t!("slip.picture").into(),
+            Phase::Ready if let Some(at) = self.mending() => t!("slip.drifted", key = at + 1),
             Phase::Ready => match self.guesses.len() {
                 0 if hears => t!("slip.done_hold", key = key),
                 0 => t!("slip.done").into(),
@@ -1477,6 +1535,44 @@ mod tests {
         s.press(Press::Refine);
         s.take(Step::Failed(Trouble::Offline));
         assert_eq!((s.phase.clone(), s.english.as_str(), s.notes.len()), (Phase::Ready, "Always found", 1), "没精修成，说过的要求不能丢");
+    }
+
+    #[test]
+    fn a_part_that_drifted_is_fixed_with_the_next_number() {
+        let mut s = polished();
+        s.take(Step::Final("I'll have it fixed".into()));
+        let back = Step::Back { english: "I'll have it fixed".into(), chinese: "我会修好它".into() };
+        let drift = |heard: &str| Step::Drift { english: "I'll have it fixed".into(), heard: heard.into(), meant: "修一下".into() };
+        s.take(back.clone());
+        s.take(drift("没这几个字"));
+        assert_eq!(s.drift, None, "指不准的不画");
+        s.take(drift("会修好"));
+        assert_eq!(s.digits(), 0, "还在标注时先不占数字键，免得号码变来变去");
+        s.take(Step::Guesses(vec![guess(0..4, &["I'll", "We'll"])]));
+        assert_eq!((s.digits(), s.mending()), (2, Some(1)), "接在朱批后面");
+
+        let Todo::Translate(task) = s.press(Press::Guess(1)) else { panic!("按了就改") };
+        assert!(task.mending && task.english.is_some());
+        assert!(task.notes[0].contains("会修好") && task.notes[0].contains("修一下"), "{:?}", task.notes);
+        assert_eq!((s.phase.clone(), s.mending()), (Phase::Revising, None));
+        s.take(Step::Failed(Trouble::Offline));
+        assert_eq!((s.digits(), s.notes.len()), (2, 0), "没改成，可以再按一次");
+        s.press(Press::Guess(1));
+        s.take(Step::Final("I'll work on it".into()));
+        assert_eq!((s.drift.clone(), s.back.as_str()), (None, ""), "改好了，旧的不能留着");
+        s.take(drift("会修好"));
+        assert_eq!(s.drift, None, "晚到的旧结果不要");
+    }
+
+    #[test]
+    fn choosing_another_reading_clears_what_was_said_about_the_old_one() {
+        let mut s = polished();
+        s.take(Step::Final("I'll have it fixed".into()));
+        s.take(Step::Back { english: "I'll have it fixed".into(), chinese: "我会修好它".into() });
+        s.take(Step::Drift { english: "I'll have it fixed".into(), heard: "会修好".into(), meant: "修一下".into() });
+        s.take(Step::Guesses(vec![guess(0..4, &["I'll", "We'll"])]));
+        s.press(Press::Guess(0));
+        assert_eq!((s.drift.clone(), s.digits()), (None, 1));
     }
 
     #[test]

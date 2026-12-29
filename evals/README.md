@@ -13,13 +13,14 @@
 | `cases-3.jsonl` | 第三批 160 条，专测标注：一半有歧义，分成 dev（可以照着改提示词）和 test（只用来验收）各 80 条 |
 | `cases-3-second.jsonl` | 另一位标注者没看答案、独立标的一份。两边都认的才算“真歧义” |
 | `systems.json` | 参加对比的做法：用哪份提示词、分几步请求 |
-| `prompts/` | 现在用的提示词。`write` 写初稿，`polish` 润色，`annotate`、`marks`、`settle` 单独标注，`plain` 是用来对比的普通提示词，`intent` 是第一轮的长提示词。`spoken` 说明原话是说出来的，`notes`、`revise` 照口头要求改，`read` 把对方的话讲成中文，`subtext` 指出话里有话，`reply` 带着对方的话写回复，`terms` 用上固定译法，`learn` 认出“以后都这么译”和“以后都这么说”，`manner` 照着记住的习惯写，`back` 只看英文说出对方会读到什么。`ask` 问一句拿不准的，`refine` 精修 |
+| `prompts/` | 现在用的提示词。`write` 写初稿，`polish` 润色，`annotate`、`marks`、`settle` 单独标注，`plain` 是用来对比的普通提示词，`intent` 是第一轮的长提示词。`spoken` 说明原话是说出来的，`notes`、`revise` 照口头要求改，`read` 把对方的话讲成中文，`subtext` 指出话里有话，`reply` 带着对方的话写回复，`terms` 用上固定译法，`learn` 认出“以后都这么译”和“以后都这么说”，`manner` 照着记住的习惯写，`back` 只看英文说出对方会读到什么，`drift` 拿它和原话比，找出走样的地方。`ask` 问一句拿不准的，`refine` 精修 |
 | `run.mjs` | 调用模型，收集译文 |
 | `sheet.mjs`、`sheet.html` | 打乱顺序、去掉方案名，生成盲评表 |
 | `score.mjs` | 汇总译文评分 |
 | `marks.mjs` | 对照标好的歧义，算标注准不准、漏没漏 |
 | `tiers.py` | 按“两人都认”和“只有一人认”分开算标注准不准，要 Python 3 |
 | `ask.mjs`、`refine.mjs` | 反问和精修的评测。精修把两版打乱成 `sheet.md`，由一位没参与写提示词的评审盲选，答案在 `key.json` |
+| `drift.mjs` | 走样的评测：故意写偏的查不查得出，写对的会不会误报，照着改一遍改没改对。`--real` 拿以前的真实译文量误报 |
 | `voice.mjs`、`spoken.mjs`、`revise.mjs`、`read.mjs`、`reply.mjs`、`terms.mjs`、`manner.mjs`、`back.mjs` | 几个小评测：听写速度、口语改写、口头修改、读懂对方、带着上下文回复、固定译法、说话习惯、回读。样本在同名的 `-cases.json` 里，结果直接打印，由人来看 |
 | `results/` | `m0`、`m1` 是两轮译文的正式结果，`m3-test`、`m3-test-again` 是新标注清单的正式结果，`m3-test-old` 是旧清单的对照，`r1`、`r2` 是精修两轮，其余是调试结果 |
 | `tried/` | 试过没用的写法，只作存档 |

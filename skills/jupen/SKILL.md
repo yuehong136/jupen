@@ -53,6 +53,7 @@ You get:
 | `guesses` | Phrases that could mean something else. `read_as` is the meaning chosen, `or` lists the others with their English |
 | `question` | Set when the whole message could mean two things. `answers` has a full English version for each |
 | `back` | What a reader would take from the English, in Chinese |
+| `drift` | Set when one part of that is not what the user said. `heard` is the part in `back`, `meant` is what the user meant |
 | `to` | Who it was written for, and whether that was guessed |
 | `checked` | `false` means the check for guesses did not finish. An empty `guesses` then says nothing |
 
@@ -62,7 +63,7 @@ Then:
 2. If `question` is set, ask it before the text is used.
 3. If `checked` is `false`, say the text was not checked for ambiguity.
 4. If `guesses` is not empty, show each one in a line: the phrase, how it was read, and the alternative. Skip it only when the conversation already settles it.
-5. Compare `back` with what the user said. If the meaning drifted, say so.
+5. If `drift` is set, tell the user before the text is used, and offer to fix that part. Compare `back` with what the user said yourself too: the check can miss things.
 
 ## What a message implies
 

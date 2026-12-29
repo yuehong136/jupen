@@ -44,6 +44,7 @@ const REPLY: &str = include_str!("../../../prompts/reply.md");
 /// 回读只看英文，用便宜的小模型就够，约 1 秒。
 const READER: &str = "gpt-6-luna";
 const BACK: &str = include_str!("../../../prompts/back.md");
+const DRIFT: &str = include_str!("../../../prompts/drift.md");
 const TERMS: &str = include_str!("../../../prompts/terms.md");
 const MANNER: &str = include_str!("../../../prompts/manner.md");
 const LEARN: &str = include_str!("../../../prompts/learn.md");
@@ -605,7 +606,8 @@ fn write(line: &Line, task: &Task, setup: Setup, hand: &mut dyn FnMut(Step) -> b
     }
     let usual = task.reader.clone().unwrap_or_else(|| setup.audience.into());
     // 从头写时猜一猜是说给谁的；改的时候，只在用户刚说了话才看。
-    let wondering = !task.refine && !task.unsettled && if task.english.is_some() { !task.notes.is_empty() } else { !task.settled };
+    let wondering =
+        !task.refine && !task.unsettled && !task.mending && if task.english.is_some() { !task.notes.is_empty() } else { !task.settled };
     thread::scope(|scope| {
         let (tell, told) = mpsc::channel();
         if wondering {
@@ -719,6 +721,7 @@ fn compose(
         go_on(hand(Step::Reader(who)))?;
     }
 
+    let meant = asked.clone();
     // 标注和反问只看意思，用不着知道用户喜欢怎么说。
     let asked = format!("{asked}\n<english>\n{english}\n</english>");
     let task = &Task { manners: Vec::new(), ..task.clone() };
@@ -735,7 +738,12 @@ fn compose(
         let (done, steps) = mpsc::channel();
         let (read, english, marks) = (done.clone(), &english, &marks);
         if !task.live {
-            scope.spawn(move || back(line, english, setup).map(|step| read.send(step)));
+            scope.spawn(move || {
+                let step = back(line, english, setup)?;
+                let heard = if let Step::Back { chinese, .. } = &step { chinese.clone() } else { String::new() };
+                read.send(step).ok()?;
+                read.send(drift(line, &meant, english, &heard)?).ok()
+            });
         }
         scope.spawn(move || {
             let answer = |request: &Value| json_in(&line.aside(request)?);
@@ -751,6 +759,22 @@ fn compose(
 fn back(line: &Line, english: &str, setup: Setup) -> Option<Step> {
     let chinese = small(line, request(BACK, setup, &format!("<message>\n{english}\n</message>")))?;
     Some(Step::Back { english: english.into(), chinese })
+}
+
+/// 拿用户想说的，和对方会读到的比一比，走样了才有。请求和 `evals/drift.mjs` 一样。
+fn drift(line: &Line, meant: &str, english: &str, heard: &str) -> Option<Step> {
+    let mut request = request(DRIFT, Setup::default(), &format!("{meant}\n<message>\n{english}\n</message>\n<heard>\n{heard}\n</heard>"));
+    let text = json!({ "type": "string" });
+    let schema = object(json!({ "difference": text, "heard": text, "matters": { "type": "boolean" }, "meant": text }));
+    request["text"] = json!({ "format": { "type": "json_schema", "name": "drift", "strict": true, "schema": schema } });
+    astray(&json_in(&line.aside(&request)?)?, english)
+}
+
+fn astray(answer: &Value, english: &str) -> Option<Step> {
+    let field = |name: &str| answer[name].as_str().unwrap_or_default().trim().to_owned();
+    let (heard, meant) = (field("heard"), field("meant"));
+    let real = answer["matters"] == true && !field("difference").is_empty() && !heard.is_empty() && !meant.is_empty();
+    real.then(|| Step::Drift { english: english.into(), heard, meant })
 }
 
 /// 小事请小模型做。套餐里不一定有它，那就用写译文的那个。
@@ -1310,6 +1334,18 @@ mod tests {
     }
 
     #[test]
+    fn a_difference_is_only_pointed_out_when_it_matters() {
+        let answer = |matters, heard: &str, meant: &str| {
+            astray(&json!({ "difference": "成了保证修好", "heard": heard, "matters": matters, "meant": meant }), "I'll have it fixed")
+        };
+        let drift = Step::Drift { english: "I'll have it fixed".into(), heard: "会修好".into(), meant: "周末修一下".into() };
+        assert_eq!(answer(true, "会修好", "周末修一下"), Some(drift));
+        assert_eq!(answer(false, "会修好", "周末修一下"), None, "不要紧的不说");
+        assert_eq!(answer(true, "", "周末修一下"), None, "指不出是哪里，就不说");
+        assert_eq!(answer(true, "会修好", " "), None, "说不出该是什么，就改不了");
+    }
+
+    #[test]
     fn another_service_gets_its_own_model_and_no_key_it_was_not_given() {
         let (service, served) = stand_in(0, "我重启了服务器。");
         let pen = Pen::new(String::new(), service);
@@ -1633,6 +1669,7 @@ mod tests {
                         Step::Fine => "核对过",
                         Step::Ask(_) => "反问",
                         Step::Back { .. } => "回读",
+                        Step::Drift { .. } => "走样",
                         Step::Failed(_) => "失败",
                     };
                     at.push((name, began.elapsed().as_millis()));
@@ -1700,6 +1737,33 @@ mod tests {
         });
         println!("{lasting:?}\n{again:?}\n{said}");
         assert!(!said.is_empty() && !said.to_lowercase().contains("sorry") && !said.to_lowercase().contains("apolog"), "{said}");
+    }
+
+    /// 真的查一次走样、照着改一次：`OPENAI_API_KEY=… cargo test -p jupen -- --ignored --nocapture found_and_fixed`
+    #[test]
+    #[ignore = "要联网，要花钱"]
+    fn a_drifted_part_is_found_and_fixed_for_real() {
+        let pen = Pen::new(std::env::var("OPENAI_API_KEY").unwrap(), OPENAI);
+        let line = pen.line().unwrap();
+        let task = Task { source: "能复现，是 parser 的问题，我周末修一下".into(), settled: true, ..Task::default() };
+        let english = "I can reproduce it. It's a parser issue, and I'll have it fixed by tonight.";
+        let Some(Step::Back { chinese, .. }) = back(&line, english, Setup::default()) else { panic!("没读成") };
+        let found = drift(&line, &about(&task, &Reader::default()), english, &chinese);
+        let Some(Step::Drift { heard, meant, .. }) = found else { panic!("没查出来：{chinese}") };
+        println!("{chinese}\n{heard} → {meant}");
+        assert_eq!(chinese.matches(&heard).count(), 1, "指得准才画得上");
+
+        let mut steps = Vec::new();
+        let note = format!("“{heard}”走样了，对方会误会。我的意思是“{meant}”，照这个改，别的不动");
+        let mend = Task { notes: vec![note], english: Some(english.into()), mending: true, ..task };
+        pen.write(&mend, Setup::default(), &mut |step| {
+            steps.push(step);
+            true
+        });
+        println!("{steps:#?}");
+        let after = steps.iter().find_map(|step| if let Step::Final(text) = step { Some(text.as_str()) } else { None }).unwrap();
+        assert!(after.contains("weekend") && !after.contains("tonight") && after.starts_with("I can reproduce it."), "{after}");
+        assert!(steps.iter().any(|step| matches!(step, Step::Back { .. })) && !steps.iter().any(|step| matches!(step, Step::Drift { .. })));
     }
 
     #[test]

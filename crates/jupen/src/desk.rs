@@ -684,7 +684,7 @@ impl Desk {
                 println!("要求：{note}");
             }
         }
-        if !task.unsettled && !task.refine {
+        if !task.unsettled && !task.refine && !task.mending {
             let (pen, task, events) = (pen.clone(), task.clone(), self.events.clone());
             let turn = self.turn.load(Ordering::SeqCst);
             let earlier = task.reader.as_ref().map(|reader| self.habits.wishes(reader.id())).unwrap_or_default();

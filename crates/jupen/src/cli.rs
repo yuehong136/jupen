@@ -204,6 +204,8 @@ struct Done {
     checked: bool,
     question: Option<crate::slip::Question>,
     back: Option<String>,
+    /// 对方会读成的，和用户想说的。
+    drift: Option<(String, String)>,
 }
 
 fn write(pen: &Pen, task: Task, setup: Setup) -> Result<Done, Failure> {
@@ -220,6 +222,7 @@ fn write(pen: &Pen, task: Task, setup: Setup) -> Result<Done, Failure> {
             Step::Unmarked => {}
             Step::Ask(question) => (done.question, done.checked) = (Some(question), true),
             Step::Back { chinese, .. } => done.back = Some(chinese),
+            Step::Drift { heard, meant, .. } => done.drift = Some((heard, meant)),
             Step::Reader(who) => done.to = Some((who.name, true)),
             Step::Failed(why) => failed = Some(why),
             Step::DraftDone | Step::Fine => {}
@@ -257,6 +260,7 @@ impl Done {
             "checked": self.checked,
             "question": self.question.as_ref().map(|q| json!({ "ask": q.ask, "answers": q.answers.iter().map(both).collect::<Vec<_>>() })),
             "back": self.back,
+            "drift": self.drift.as_ref().map(|(heard, meant)| json!({ "heard": heard, "meant": meant })),
         })
     }
 
@@ -289,6 +293,9 @@ impl Done {
         }
         if let Some(back) = &self.back {
             eprintln!("  {}", t!("cli.back", back = back));
+        }
+        if let Some((heard, meant)) = &self.drift {
+            eprintln!("  {}", t!("cli.drift", heard = heard, meant = meant));
         }
     }
 }

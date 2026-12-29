@@ -779,6 +779,17 @@ const SLIP_SCENES: &[(&str, fn(&mut slip::Slip))] = &[
     ("polish", |s| scene(s, 2)),
     ("final", |s| scene(s, 3)),
     ("marks", |s| scene(s, 4)),
+    ("drifted", |s| {
+        s.frame.height = 420.0;
+        s.begin("能复现，是 parser 的问题，我周末修一下".into());
+        let english = "I can reproduce it. It’s a parser issue, and I’ll have it fixed this weekend.";
+        s.take(slip::Step::Final(english.into()));
+        s.take(slip::Step::Back {
+            english: english.into(), chinese: "我能复现。是 parser 的问题，这个周末我会修好。".into()
+        });
+        s.take(slip::Step::Drift { english: english.into(), heard: "会修好".into(), meant: "周末动手修".into() });
+        s.take(slip::Step::Guesses(Vec::new()));
+    }),
     ("listening", |s| {
         s.frame.grow_up = true;
         s.frame.height = 420.0;

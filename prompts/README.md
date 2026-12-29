@@ -7,7 +7,7 @@ Every prompt Jupen uses. They are compiled into the app (`crates/jupen/src/pen.r
 | Draft and polish | `write`, `polish`, `known`, `address` |
 | Mark guesses | `annotate`, `marks`, `settle` |
 | Ask one question | `ask` |
-| Say how it reads | `back` |
+| Say how it reads, and where that is not what you said | `back`, `drift` |
 | Refine on request | `refine` |
 | Spoken input and spoken changes | `spoken`, `notes`, `revise` |
 | Read their message, then answer | `read`, `subtext`, `reply` |

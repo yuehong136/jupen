@@ -337,10 +337,29 @@ fn reader(s: &Slip, height: f32, [strong, quiet, red]: [Color; 3], over: Color) 
 fn back(s: &Slip, ink: &Ink) -> El {
     let lead = t!("slip.lead");
     let line = |words: &str| text(format!("{lead}{words}")).font(SMALL).w_full().wrap();
-    let longer = if s.back.chars().count() > s.source.chars().count() { &s.back } else { &s.source };
+    let mut said = s.back.clone();
+    if let Some(drift) = &s.drift {
+        // 像改作文：走样的画线，后面写上用户本来说的。
+        let number = s.mending().map_or(String::new(), |at| format!("{} ", at + 1));
+        said.push_str(&format!("  {number}{}", t!("slip.meant", what = drift.meant)));
+    }
+    let longer = if said.chars().count() > s.source.chars().count() { &said } else { &s.source };
     let shown = (!s.back.is_empty()).then(|| {
-        let words = line(&s.back).key("back").color(ink.text).spans(vec![Span::new(0, lead.len()).color(ink.mute)]);
-        words.pin(Some(0.0), Some(0.0), Some(0.0), None)
+        let mut spans = vec![Span::new(0, lead.len()).color(ink.mute)];
+        let mut words = line(&said).key("back").color(ink.text);
+        if let Some(drift) = &s.drift {
+            let (start, end) = (lead.len() + drift.range.start, lead.len() + drift.range.end);
+            spans.push(Span::new(lead.len() + s.back.len(), lead.len() + said.len()).color(ink.red_text));
+            words = words.text_decoration(TextDecoration::underline(start..end).wavy().color(ink.red).thickness(1.4).offset(3.0));
+        }
+        if let (Some(at), Some(drift)) = (s.mending(), &s.drift) {
+            words = words
+                .hit()
+                .role("button")
+                .label(t!("slip.mend", heard = &s.back[drift.range.clone()], meant = drift.meant))
+                .on_press(move |s: &mut Slip| (s.act)(Press::Guess(at)));
+        }
+        words.spans(spans).pin(Some(0.0), Some(0.0), Some(0.0), None)
     });
     el().w_full().mt(8.0).child(line(longer).color(Color::TRANSPARENT).a11y_hidden()).children(shown)
 }
@@ -459,7 +478,9 @@ pub fn bring_brush<S>(tx: &mut Tx, _: &mut S) {
 fn bar(s: &Slip) -> El {
     let faint = Color::srgb(0xA3B0B7);
     let nib = match s.phase {
-        Phase::Marking | Phase::Ready if !s.guesses.is_empty() || s.question.is_some() || s.phase == Phase::Marking => {
+        Phase::Marking | Phase::Ready
+            if !s.guesses.is_empty() || s.question.is_some() || s.drift.is_some() || s.phase == Phase::Marking =>
+        {
             Color::srgb(RED_ON_INK)
         }
         _ => Color::WHITE,
