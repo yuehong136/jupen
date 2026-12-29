@@ -13,6 +13,7 @@ If you use Jupen on a Mac, install this version by hand once more, the same way 
 - Updates install themselves while you’re away, with nothing to click. Jupen then tells you once what changed, and you can go back to the version before
 - On macOS, Jupen now updates itself too. It keeps the permission to read other apps, and no longer asks for your password to get at your keys
 - On macOS, when you allow Jupen in System Settings, a note next to that window shows where to click, and goes away when you’re done
+- On macOS, opening Jupen while it is already running shows its window. Before, nothing happened
 - Jupen looks at the window title to tell who you’re writing to: open source on GitHub, or someone it knows when their chat is open. The title stays on your computer
 - New command: `jupen status` tells you, or your agent, what is left to set up
 
@@ -25,6 +26,7 @@ If you use Jupen on a Mac, install this version by hand once more, the same way 
 - 新版趁你不在时自己换上，什么都不用点。换完告诉你一次改了什么，不喜欢可以换回上一版
 - Mac 上也会自己更新了。不用重新允许，读密钥也不用再输密码
 - Mac 上去系统设置里允许朱批时，旁边有一张纸条告诉你点哪里，允许了自己收走
+- Mac 上朱批已经开着时，再点它的图标会打开窗口。以前点了没反应
 - 说给谁，也看窗口标题：在 GitHub 上当成写给开源社区，开着和熟人的聊天就当成写给他。标题不会离开你的电脑
 - 新命令 `jupen status`：告诉你或你的 agent，还差哪一步没弄好
 

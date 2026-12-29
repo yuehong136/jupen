@@ -324,6 +324,15 @@ fn app() {
                 me.open();
             }
         });
+        // Mac 上开着时再点图标，不会另起一个，系统只来说一声。
+        if cfg!(target_os = "macos") {
+            app = app.on_reopen(|settings, _, _| {
+                if let Some(me) = &settings.me {
+                    me.open();
+                }
+                true
+            });
+        }
         // 苹果的右键“服务”菜单。选中的字还选着，和按快捷键走同一条路。
         let served = events.clone();
         app = app.on_service("improve", move |_, _, _| {
