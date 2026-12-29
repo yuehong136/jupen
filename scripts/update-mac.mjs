@@ -24,6 +24,8 @@ const say = what => { console.log(what); said.push(what); writeFileSync(join(out
 const check = (ok, what) => { if (!ok) bad++; say(`${ok ? '通过' : '失败'}  ${what}`) }
 const ask = (command, args, more) => spawnSync(command, args, { encoding: 'utf8', timeout: 30_000, ...more })
 const until = async (seconds, test) => { for (const end = Date.now() + seconds * 1000; Date.now() < end; await sleep(300)) { const got = await test(); if (got) return got } return null }
+// 问密码的框是系统的这个进程弹的。
+const asking = () => ask('pgrep', ['-x', 'SecurityAgent']).status === 0
 const shot = name => ask('screencapture', ['-x', join(out, `${name}.png`)])
 
 const key = theKey(at('update.key')), certificate = theCertificate(at('mac.pem')), feed = {}
@@ -138,18 +140,8 @@ check(after?.key === true, '换了新版，密钥读得到，系统没有问密�
 check(await until(20, () => !existsSync(join(homedir(), 'Applications/.jupen.replaced'))), '旧版清理了')
 check(!existsSync(join(cache, 'update/landing')), '新版站稳了')
 shot('更新-换好以后')
+check(!asking(), '系统没有弹框问密码')
 await quit()
-
-// 对照：不经过交接，直接换一版来读，系统会不会问。
-const stranger = at('stranger')
-execFileSync('ditto', ['-x', '-k', zips['0.1.2'].zip, stranger])
-const direct = ask(join(stranger, 'Jupen.app/Contents/MacOS/jupen'), ['write', '--json', '你好'], { timeout: 8000 })
-say(`对照：没有交接的那一版去读密钥，${direct.error ? '停在那里等用户输密码' : `退出码 ${direct.status}：${direct.stdout.slice(0, 160)}`}`)
-shot('更新-对照')
-// 问密码的框是系统的进程弹的，要管理员才收得掉。不收掉，后面分不清是谁弹的。
-ask('sudo', ['pkill', '-x', 'SecurityAgent'])
-const asking = () => ask('pgrep', ['-x', 'SecurityAgent']).status === 0
-await until(10, () => !asking())
 
 // 四、新版一启动就崩：换回来，密钥也要回来。
 ask('launchctl', ['setenv', 'JUPEN_CRASH', zips['0.1.2'].build])
@@ -162,6 +154,8 @@ open()
 const back = await settled(60, now => now.version === '0.1.1' && 'key' in now && existsSync(join(cache, 'update/bad')))
 check(back, '新版起不来，自己换回旧版')
 check(back?.allowed === true && back?.key === true, '换回来以后，授权和密钥都在')
+shot('更新-崩了换回来')
+check(!asking(), '换回来也没有弹框问密码')
 await quit()
 ask('launchctl', ['unsetenv', 'JUPEN_CRASH'])
 
@@ -181,17 +175,30 @@ const windows = () => Number(ask('osascript', ['-e', `tell application "System E
 check(await until(15, () => windows() > 0), '开着时再点图标，设置窗口出来了')
 await sleep(1500)
 shot('更新-改了什么')
-const pressed = ask('osascript', ['-e', `tell application "System Events" to tell (first process whose bundle identifier is "${ID}")
+// 第一次问时，窗口还没把里面有什么交代给系统，多问几次。
+const press = () => ask('osascript', ['-e', `tell application "System Events" to tell (first process whose bundle identifier is "${ID}")
+  set seen to ""
   repeat with one in (get entire contents of window 1)
     try
+      set seen to seen & (role of one) & "|" & (name of one) & "|" & (description of one) & "; "
       if role of one is "AXButton" and (name of one is "Go back" or description of one is "Go back") then
         perform action "AXPress" of one
         return "pressed"
       end if
     end try
   end repeat
+  return seen
 end tell`])
-if (!pressed.stdout.includes('pressed')) say(`      没点到：${pressed.stderr.trim()}`)
+let pressed
+if (!await until(12, () => (pressed = press()).stdout.startsWith('pressed'))) {
+  say(`      按名字没点到，改按位置点：${(pressed.stdout + pressed.stderr).trim().slice(0, 300)}`)
+  ask('osascript', ['-l', 'JavaScript', '-e', `ObjC.import('CoreGraphics')
+const [x, y] = Application('System Events').processes.whose({ bundleIdentifier: '${ID}' })[0].windows[0].position()
+for (const kind of [$.kCGEventMouseMoved, $.kCGEventLeftMouseDown, $.kCGEventLeftMouseUp]) {
+  $.CGEventPost($.kCGHIDEventTap, $.CGEventCreateMouseEvent($(), kind, $.CGPointMake(x + 473, y + 87), 0))
+  delay(0.2)
+}`])
+}
 const returned = await settled(40, now => now.version === '0.1.1' && 'key' in now)
 check(returned?.allowed === true && returned?.key === true, '点“换回上一版”，回到了上一版，授权和密钥都在')
 await sleep(1500)
@@ -219,6 +226,13 @@ if (status().version === '0.1.1' && await until(10, onLock)) {
 } else say('      没锁上屏，或者前面没换回去，锁屏就换这一项没测')
 ask('launchctl', ['unsetenv', 'JUPEN_AWAY'])
 await quit()
+
+// 对照：不经过交接，直接换一版来读，系统会问密码。放在最后，这个框收掉了还会再弹。
+const stranger = at('stranger')
+execFileSync('ditto', ['-x', '-k', zips['0.1.0'].zip, stranger])
+const direct = ask(join(stranger, 'Jupen.app/Contents/MacOS/jupen'), ['write', '--json', '你好'], { timeout: 8000 })
+say(`对照：没有交接的那一版去读密钥，${direct.error ? '停在那里等用户输密码' : `退出码 ${direct.status}：${direct.stdout.slice(0, 160)}`}`)
+shot('更新-对照')
 
 if (bad) for (const log of ['jupen.log']) if (existsSync(join(cache, log))) copyFileSync(join(cache, log), join(out, `更新-${log}`))
 forget()
