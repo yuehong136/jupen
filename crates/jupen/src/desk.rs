@@ -144,6 +144,8 @@ pub struct Desk {
     pub keys: Hotkeys,
     pub events: Sender<Event>,
     pub paused: bool,
+    /// 趁用户不在时换上，才启动的。
+    pub unseen: bool,
     /// 第几次打开。
     pub turn: Arc<AtomicU64>,
     /// 第几件活。笔每写一步都核对：又交了新的，旧的就停。
@@ -324,7 +326,8 @@ impl Desk {
         self.bound = got.is_some();
         self.ask_for_keys();
         if got.is_none() {
-            self.settings.open();
+            let settings = self.settings.clone();
+            if self.unseen { update::when_back(move || settings.open()) } else { settings.open() }
         }
     }
 

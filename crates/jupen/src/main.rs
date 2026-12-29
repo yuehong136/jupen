@@ -442,6 +442,7 @@ fn app() {
             keys,
             events: events.clone(),
             paused: false,
+            unseen,
             turn: Arc::default(),
             job: Arc::default(),
             open: None,

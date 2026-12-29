@@ -435,6 +435,17 @@ pub fn when_away(tell: impl Fn() -> bool + Send + 'static) {
     });
 }
 
+/// 趁用户不在时换上的，有话要说也等人回来：碰了键盘鼠标，屏幕也没锁着。
+pub fn when_back(then: impl FnOnce() + Send + 'static) {
+    const LOOK: Duration = Duration::from_secs(2);
+    thread::spawn(move || {
+        while platform::passage::idle() > LOOK * 2 || platform::passage::locked() {
+            thread::sleep(LOOK);
+        }
+        then();
+    });
+}
+
 /// 刚换上的这一版：叫什么，改了什么。
 #[derive(Clone, Debug, PartialEq)]
 pub struct Arrived {
