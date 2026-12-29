@@ -32,7 +32,8 @@ export function build({ feed, key, skip = false }) {
     // 另用一个文件夹和名字：正在运行的 target/release 换不掉。
     run('cargo', ['build', '--locked', ...jobs, '-p', 'jupen', '--config', 'profile.next.inherits="release"', '--profile', 'next', '--target-dir', join(ROOT, 'target', 'publish')], { cwd: ROOT, env })
   }
-  const ask = word => spawnSync(PROGRAM, [word], { encoding: 'utf8', timeout: 10_000 }).stdout?.trim()
+  // 刚编好的程序第一次打开，要等安全软件查完，电脑忙的时候会很慢。
+  const ask = word => spawnSync(PROGRAM, [word], { encoding: 'utf8', timeout: 60_000 }).stdout?.trim()
   const reported = ask('--version'), at = ask('--build')
   if (reported !== VERSION) throw new Error(`编出来的程序说自己是 ${reported}，不是 ${VERSION}`)
   if (!/^20\d{10}$/.test(at)) throw new Error(`编出来的程序没带编译的时刻：${at}`)
