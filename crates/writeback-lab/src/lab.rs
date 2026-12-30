@@ -57,6 +57,13 @@ pub fn main() -> ExitCode {
                 true
             })
         }),
+        "hints" => options.window().and_then(|window| {
+            let get = |name| options.get(name).ok_or(format!("缺少 --{name}"));
+            prototype::hints(get("app")?, window, get("live")?, get("text")?).map(|seen| {
+                println!("{}", json!({ "seen": seen }));
+                true
+            })
+        }),
         "pick" => options.window().and_then(|window| {
             stage::bring_to_front(window)?;
             let text = options.get("text").ok_or("缺少 --text")?;

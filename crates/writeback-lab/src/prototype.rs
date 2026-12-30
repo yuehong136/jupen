@@ -20,7 +20,8 @@ use windows::Win32::System::JobObjects::{
 };
 use windows::Win32::System::ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS_EX};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    VIRTUAL_KEY, VK_DOWN, VK_E, VK_ESCAPE, VK_LEFT, VK_MENU, VK_RETURN, VK_SHIFT, VK_SPACE, VK_TAB, VK_UP,
+    INPUT, KEYEVENTF_KEYUP, KEYEVENTF_UNICODE, VIRTUAL_KEY, VK_DOWN, VK_E, VK_ESCAPE, VK_LEFT, VK_MENU, VK_RETURN, VK_SHIFT, VK_SPACE,
+    VK_TAB, VK_UP,
 };
 use windows::Win32::UI::WindowsAndMessaging::{SWP_NOZORDER, SetWindowPos};
 
@@ -845,7 +846,6 @@ impl Walk {
 
 /// `part`：`speed`、`write`、`recall`、`type`、`talk`、`screens`，不写就全跑。`real` 要联网，只有点名才跑。
 /// `kind`：测试窗口的种类。`edit` 什么都肯说；`mute` 像微信，不让看输入框里的字。
-/// `lead`：空白纸条出现后，过多久开始打字。
 /// 在这个窗口里打开空白纸条，按 ↑ 拿来输入框里的灰字建议，写进去。返回纸条送去译的原文。
 pub fn suggested(path: &str, window: windows::Win32::Foundation::HWND) -> Result<String, String> {
     let prototype = Prototype::start(path, "--demo", &[])?;
@@ -865,6 +865,35 @@ pub fn suggested(path: &str, window: windows::Win32::Foundation::HWND) -> Result
     Ok(source)
 }
 
+/// 开着边打边译，在这个窗口的空输入框里打一句、发出去。返回它前后一共去译了哪些字：该只有打的那句。
+pub fn hints(path: &str, window: windows::Win32::Foundation::HWND, app: &str, text: &str) -> Result<Vec<String>, String> {
+    let prototype = Prototype::start(path, "--demo", &["--live", app])?;
+    let mut seen = Vec::new();
+    let mut listen = |most: u64| seen.extend(prototype.hear("原文：", Duration::from_millis(most)));
+    stage::bring_to_front(window)?;
+    // 露着提示字，什么都没打。
+    listen(3000);
+    for unit in text.encode_utf16() {
+        keys::send(&[unicode(unit, false), unicode(unit, true)]);
+        thread::sleep(Duration::from_millis(30));
+    }
+    listen(4000);
+    // 发出去以后，提示字又露出来。
+    stage::tap(VK_RETURN);
+    listen(3500);
+    Ok(seen)
+}
+
+/// 直接打一个字，不经过输入法。
+fn unicode(unit: u16, up: bool) -> INPUT {
+    let mut input = keys::event(VIRTUAL_KEY(0), up);
+    let key = unsafe { &mut input.Anonymous.ki };
+    key.wScan = unit;
+    key.dwFlags = if up { KEYEVENTF_UNICODE | KEYEVENTF_KEYUP } else { KEYEVENTF_UNICODE };
+    input
+}
+
+/// `lead`：空白纸条出现后，过多久开始打字。
 pub fn walk(path: &str, kind: &str, part: Option<&str>, rounds: usize, lead: Duration, shots: Option<&str>) -> Result<bool, String> {
     let wants = |name: &str| part.is_none_or(|part| part == name);
     let more: &[&str] = match part {
