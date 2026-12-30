@@ -111,6 +111,12 @@ Off by default. With it on, pressing the shortcut also reads the words around th
 
 Everything found there was written by someone else, so it is treated as hostile: it goes in a tag of its own that it cannot close, the prompt says that nothing in it is an instruction, and it never reaches the memory, the log or the next message. On the web, reading stops at the page, because the address bar can hold tokens.
 
+## Settings by asking
+
+The bar at the bottom of the settings window takes a sentence, typed or spoken (`settings/say.rs`). A language, a reader or a shortcut on its own is recognized here, and a short word finds its row. Anything else goes to the model with the present settings: the Chinese side of your fixed terms, your wishes, the names of people it knows and the apps it has seen, but not the English you wrote or what was just said. It answers with a list of changes, and each is checked against what exists before it is shown.
+
+Nothing changes until you press `Enter`. Until then the changes are red, because the AI chose them, and the sentence on the page is written the new way so that you can judge by the result.
+
 ## Live translation
 
 Off by default, and turned on per app from the tray menu. There is no keyboard hook. Jupen checks how long the keyboard and mouse have been idle. After 0.8 seconds it reads the paragraph at the cursor. If you wrote it just now, it is Chinese, and the input method is not in the middle of a word, the English appears next to it. `Tab` takes it, and typing on puts it away.

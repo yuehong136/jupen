@@ -4,6 +4,24 @@ What changed in each version, in English and then in Chinese. Both go on the rel
 
 先写英文，再在“### 中文”下面写中文，写用户看得懂的话。“- ”开头的几条会显示在装好的朱批的更新提示里，跟着界面的语言。
 
+## Unreleased
+
+- Settings is one page you can talk to. Type “以后给客户都软一点”, or hold `Alt E` and say it. What would change is marked in red, and your sentence on the page is rewritten the new way to show you. `Enter` keeps it, `Esc` drops it, and it can be undone. A short word such as “开机” finds the row
+- Change the language, the reader or the prompts, and your own sentence in settings is rewritten at once
+- `Alt E` with nothing selected opens an empty slip. What you wrote last time no longer comes back by itself; press `↑` to get it
+- The gray hint in an empty text box is no longer taken for something you wrote. When it is a suggestion in Chinese, as Claude and Codex show, the slip offers it and `↑` uses it
+- The taskbar on Windows shows Jupen’s own icon while settings is open
+- The settings window can be resized
+
+### 中文
+
+- 设置变成了一页，说一句就改。打“以后给客户都软一点”，或者按住 `Alt E` 说出来，要改的地方先用红笔标出来，页面上你的那句话也当场照新的重写给你看。按 `Enter` 照改，按 `Esc` 不要，改完还能改回去。打“开机”这样的短词，就带你到那一行
+- 换语言、换对象、改写法，设置里你自己的那句话会马上重写
+- 没选中字时按 `Alt E`，纸条是空的。上次写的不再自己冒出来，要用就按 `↑`
+- 输入框里的灰色提示字，不再当成你写的。如果是 Claude、Codex 给的中文建议，纸条会问你用不用，按 `↑` 就用
+- Windows 上打开设置时，任务栏显示朱批自己的图标
+- 设置窗口可以调大小
+
 ## 0.1.5
 
 - Jupen now writes for coding agents. In a terminal, Cursor, Claude, Codex or ChatGPT it takes the reader to be an agent, underlined in red because it is a guess; press `Tab` to change it, and it remembers. A limit such as “别的不要动” stays a limit, a question stays a question, several requests are numbered, and file names, logs and Chinese that belongs on screen are left as they are. It adds nothing you didn’t say. On 60 real requests from public projects, the ones that would have sent an agent the wrong way went from about 12 to between 3 and 5, depending on which model judged

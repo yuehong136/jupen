@@ -59,6 +59,7 @@ const NOTES: &str = include_str!("../../../prompts/notes.md");
 const WHO: &str = include_str!("../../../prompts/who.md");
 const KNOWN: &str = include_str!("../../../prompts/known.md");
 const ADDRESS: &str = include_str!("../../../prompts/address.md");
+const TUNE: &str = include_str!("../../../prompts/settings.md");
 const AGENT: &str = include_str!("../../../prompts/agent.md");
 /// 初稿写完时还没猜出是说给谁，最多再等这么久就先润色。
 const PATIENCE: Duration = Duration::from_millis(350);
@@ -366,6 +367,12 @@ impl Pen {
         }
     }
 
+    /// 用户在设置里说了一句，看看要改哪几处。`now` 是现在的设定。认不出来、连不上都是 `None`。
+    pub fn tune(&self, said: &str, now: &str) -> Option<Value> {
+        let Some(line) = self.line() else { return Some(demo_tune(said)) };
+        json_in(&line.aside(&tuning(said, now))?)
+    }
+
     /// 听一段话，边听边把文字交给 `hear`。`sound` 断开就是说完了。`words`：用户自己的词，听写时提示一下。
     pub fn listen(&self, words: &[String], sound: &Receiver<Vec<i16>>, hear: &mut dyn FnMut(&str) -> bool) -> Result<String, Trouble> {
         match self {
@@ -575,6 +582,32 @@ fn checked(instructions: &str, task: &Task) -> String {
         .map(str::trim)
         .collect::<Vec<_>>()
         .join("\n\n")
+}
+
+/// 请求和 `evals/settings.mjs` 一样。
+fn tuning(said: &str, now: &str) -> Value {
+    let mut request = request(TUNE, Setup::default(), &format!("<now>\n{now}\n</now>\n<said>\n{said}\n</said>"));
+    let text = json!({ "type": "string" });
+    let items = [
+        "language",
+        "audience",
+        "hotkey",
+        "model",
+        "startup",
+        "read_chat",
+        "learn_edits",
+        "as_you_type",
+        "term",
+        "forget_term",
+        "wish",
+        "drop_wish",
+        "forget_recent",
+        "open",
+    ];
+    let change = object(json!({ "item": { "type": "string", "enum": items }, "value": text, "more": text }));
+    let schema = object(json!({ "changes": { "type": "array", "items": change }, "reply": text }));
+    request["text"] = json!({ "format": { "type": "json_schema", "name": "answer", "strict": true, "schema": schema } });
+    request
 }
 
 /// 从用户的一句话里学到的，往后都用得上。
@@ -1351,6 +1384,14 @@ fn demo_wish(earlier: &[Pair]) -> Wish {
     let text = "语气软一点";
     let same_as = earlier.iter().position(|(_, old)| old == text).map_or(0, |at| at + 1);
     Wish { text: text.into(), reader: Setup::default().audience.id().into(), same_as, ..Wish::default() }
+}
+
+/// 演示时不联网：说到客户就要求软一点，别的听不懂。
+fn demo_tune(said: &str) -> Value {
+    thread::sleep(Duration::from_millis(400));
+    let changes =
+        if said.contains("客户") { json!([{ "item": "wish", "value": "语气软一点", "more": "client" }]) } else { json!([]) };
+    json!({ "changes": changes, "reply": "" })
 }
 
 /// 一句能读成两回事的话，演示反问用。

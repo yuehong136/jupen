@@ -124,6 +124,7 @@ impl Settings {
     /// 验过了。换了一家的话，设置里也跟着换。
     pub(super) fn connected(&mut self, pen: Arc<Pen>, saved: bool) {
         self.link = if saved { Link::Good } else { Link::Unsaved };
+        self.keying = false;
         self.take(pen);
     }
 
@@ -141,7 +142,7 @@ impl Settings {
     /// 不等了：回到原来的样子。
     pub(super) fn stop(&mut self) {
         self.show_example();
-        self.proving = false;
+        (self.proving, self.keying) = (false, false);
         self.link = self.settled();
         self.aim = self.setup.service;
     }
@@ -349,8 +350,11 @@ pub(super) fn view(s: &Settings) -> El {
                 let next = button(t!("first.next"), "Enter", true).on_press(|s: &mut Settings| s.all_set());
                 return bar.child(another(false)).child(next);
             }
+            let close = button(t!("shelf.close"), "Esc", true)
+                .on_press(|s: &mut Settings| s.keying = false)
+                .on_escape(|s: &mut Settings, _| s.keying = false);
             if service.is_local() {
-                return bar;
+                return bar.child(close);
             }
             let bar = bar.children(service.plan.then(|| open(t!("remedy.usage"), USAGE_PAGE)));
             bar.child(
@@ -358,6 +362,7 @@ pub(super) fn view(s: &Settings) -> El {
                     .on_press(|s: &mut Settings| s.link = Link::Forgetting),
             )
             .child(another(false))
+            .child(close)
         }
         Link::Unsaved => bar.child(say(&t!("key.unsaved", system = brand::system()))).child(another(false)),
         Link::Forgetting => bar

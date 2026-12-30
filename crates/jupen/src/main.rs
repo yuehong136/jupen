@@ -187,6 +187,8 @@ fn app() {
     let live = test_pen.is_none() && !still;
     // `--demo --tray`：连托盘和开机启动一起测，用另一套名字，和正在用的互不相干。
     let tray = live || args.get(1).is_some_and(|arg| arg == "--tray");
+    // `--demo --settings`：一启动就打开设置，看窗口和任务栏。
+    open |= test_pen.is_some() && args.get(1).is_some_and(|arg| arg == SETTINGS);
     let (id, name) = if live { (brand::ID, brand::NAME) } else { ("app.jupen.test", "Jupen 测试") };
     let demo = still || matches!(test_pen, Some(Pen::Demo));
     // 已经开着一个，就把那边的设置窗口叫出来，这边直接结束。
@@ -317,7 +319,7 @@ fn app() {
         }
         .with_state(state)
         // 透明是为了让云母透上来。没有云母的系统上，窗口自己铺满底色。
-        .window_options(WindowOptions::default().resizable(false).transparent(cfg!(windows)))
+        .window_options(WindowOptions::default().min_size(settings::LEAST).transparent(cfg!(windows)))
         .window_backdrop(WindowBackdrop::Mica)
         .titlebar(Titlebar::new(settings::TITLEBAR))
         .centered()
@@ -364,12 +366,12 @@ fn app() {
         if cfg!(target_os = "macos") && !still {
             app = app.on_ready(|window| window.focus());
         }
-        let window = app.handle();
-        let me = window.clone();
         #[cfg(windows)]
         if !still {
             app = app.on_ready(|_| taskbar::show_icon());
         }
+        let window = app.handle();
+        let me = window.clone();
         let _ = known.set(window.clone());
         window.update(move |settings, _| {
             settings.me = Some(me);
@@ -473,9 +475,10 @@ fn app() {
             last: String::new(),
             written: Default::default(),
             recent: Default::default(),
+            grays: Default::default(),
+            to_settings: None,
             source: Default::default(),
             watching: Default::default(),
-            grays: Default::default(),
             used: None,
             news,
         };
@@ -736,6 +739,15 @@ const WINDOW_SCENES: &[(&str, fn(&mut settings::Settings))] = &[
         s.missing = Some(t!("main.ask"));
     }),
     ("trouble", |s| s.link = settings::Link::Trouble(pen::Trouble::NoMoney)),
+    ("keying", |s| s.scene_keying()),
+    ("say-typed", |s| s.scene_saying(Some("开机"))),
+    ("say-offer", |s| s.scene_saying(None)),
+    ("say-done", |s| {
+        s.scene_saying(None);
+        s.agree();
+    }),
+    ("memory", |s| s.scene_memory()),
+    ("notes", |s| s.scene_notes()),
     ("forget", |s| s.link = settings::Link::Forgetting),
     ("crowded", |s| s.scene_crowded()),
     ("sees", |s| {
@@ -743,12 +755,14 @@ const WINDOW_SCENES: &[(&str, fn(&mut settings::Settings))] = &[
         s.scene_seeing();
     }),
     ("live", |s| {
+        s.scene_live();
         s.link = settings::Link::Good;
         let pair = |a: &str, b: &str| (a.to_owned(), b.to_owned());
         s.live = vec![pair("feishu", "飞书"), pair("chrome", "Google Chrome")];
         s.nearby = vec![pair("wps", "WPS Office"), pair("outlook", "Microsoft Outlook"), pair("notepad", "记事本")];
     }),
     ("live-off", |s| {
+        s.scene_live();
         s.link = settings::Link::Good;
         s.nearby = vec![("chrome".into(), "Google Chrome".into()), ("notepad".into(), "记事本".into())];
     }),

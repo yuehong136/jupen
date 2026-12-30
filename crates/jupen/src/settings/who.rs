@@ -6,7 +6,7 @@ use std::thread;
 
 use rune::*;
 
-use super::{FINE, Link, Settings, field, key, panel};
+use super::{FINE, Link, Settings, cost, field, key, panel};
 use crate::pen::{Pen, Trouble};
 use crate::service::{MAKERS, Maker, OPENAI, PLAN, Service};
 use crate::signin::Way;
@@ -221,6 +221,7 @@ pub(super) fn view(s: &Settings) -> El {
                 .px(12.0)
                 .wrap(),
         )
+        .children((!s.setup.service.is_local()).then(|| text(cost(s)).font(FINE).color(faint).px(12.0).wrap()))
         .child(
             row()
                 .w_full()

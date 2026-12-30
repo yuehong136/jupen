@@ -93,5 +93,5 @@ mod tests {
     }
 
     /// 英文界面里，这几句要照着举中文的例子。
-    const QUOTES: &[&str] = &["habits.file.terms", "habits.file.people", "settings.fine.habit"];
+    const QUOTES: &[&str] = &["habits.file.terms", "habits.file.people", "settings.fine.habit", "say.hint"];
 }

@@ -4,7 +4,7 @@
 
 use std::collections::VecDeque;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -22,7 +22,7 @@ use crate::combo::Combo;
 use crate::edits;
 use crate::frame::{self, Anchor, Screen, Spot};
 use crate::guide::{self, Ask};
-use crate::habits::{self, Habits, Pair};
+use crate::habits::{self, Habits, Pair, Wish};
 use crate::hotkeys::{Heard, Hold, Hotkeys};
 use crate::install;
 use crate::live::{Act, Grays, Watcher};
@@ -247,6 +247,8 @@ pub struct Desk {
     pub news: Option<String>,
     /// 见过哪些输入框里的灰字。
     pub grays: Grays,
+    /// 快捷键是在设置窗口里按的：接着说的话是要改设置，不上纸条。里面是那边现在听不听，不听就不开麦克风。
+    pub to_settings: Option<Arc<AtomicBool>>,
 }
 
 impl Desk {
@@ -380,6 +382,18 @@ impl Desk {
                 }
                 Event::Change(Change::ForgetRecent) => {
                     self.recent = Recent::default();
+                    self.show_habits();
+                }
+                Event::Change(Change::Term((chinese, english))) => {
+                    if let Err(e) = self.habits.learn(&chinese, &english) {
+                        log!("没记住：{e}");
+                    }
+                    self.show_habits();
+                }
+                Event::Change(Change::Wish { reader, text }) => {
+                    if let Err(e) = self.habits.wish(&Wish { text, reader, lasting: true, ..Wish::default() }, &[]) {
+                        log!("没记住：{e}");
+                    }
                     self.show_habits();
                 }
                 Event::Change(Change::DropSample(text)) => {
@@ -590,6 +604,7 @@ impl Desk {
     }
 
     fn summon(&mut self) {
+        self.to_settings = None;
         // 没有密钥，弹纸条也写不出字，直接带去填。第一次打开时，这一下就是落第一笔。
         if self.pen.is_none() {
             self.settings.open();
@@ -602,6 +617,17 @@ impl Desk {
             log!("系统没允许读字：{}", platform::state());
         }
         let Some(capture) = capture(if locked.is_some() { Reading::AskOnly } else { Reading::Auto }, TAP) else { return };
+        if capture.target.kind == Kind::Own && self.open.is_none() {
+            self.turn.fetch_add(1, Ordering::SeqCst);
+            let hears = Arc::new(AtomicBool::new(false));
+            self.to_settings = Some(hears.clone());
+            return self.settings.update(move |settings, tx| {
+                hears.store(settings.listens(), Ordering::SeqCst);
+                if settings.listens() {
+                    tx.focus("say", false);
+                }
+            });
+        }
         // 密码框里不出现，也不读取。我们自己的纸条开着时，再按一次不算。
         if capture.password || matches!(capture.target.kind, Kind::Own | Kind::Shell) {
             return;
@@ -652,6 +678,10 @@ impl Desk {
             None
         };
         let blank = selected.is_none() && refusal.is_none();
+        // 要趁纸条还没拿走焦点时看。
+        let suggested = (blank && !to_clipboard && capture.target.kind == Kind::Normal)
+            .then(|| self.grays.suggestion(passage::look(), Instant::now()))
+            .flatten();
         let theirs = if reading { selected.clone() } else { answering };
         let replying_to = theirs.clone().filter(|_| !reading);
         if self.habits.reload() {
@@ -678,10 +708,6 @@ impl Desk {
             pen.warm_up();
             pen.prick_up_ears();
         }
-        // 要趁纸条还没拿走焦点时看。
-        let suggested = (blank && !to_clipboard && capture.target.kind == Kind::Normal)
-            .then(|| self.grays.suggestion(passage::look(), Instant::now()))
-            .flatten();
 
         self.show_live();
         let (usual, people) = (reader.clone(), self.habits.people());
@@ -700,6 +726,7 @@ impl Desk {
                 Some(text) => slip.begin(text),
                 None => {
                     slip.compose();
+                    slip.suggested = suggested;
                     slip.aside = aside;
                 }
             }
@@ -726,7 +753,6 @@ impl Desk {
             self.keys.hold(match (reading, mixed) {
                 (false, _) => Hold::Slip { guesses: 0, offer: false },
                 // 里面也有中文，说不定是用户自己的：Tab 换成写英文。
-                    slip.suggested = suggested;
                 (true, true) => Hold::Live,
                 (true, false) => Hold::Escape,
             });
@@ -755,7 +781,14 @@ impl Desk {
 
     /// 按住了快捷键：打开麦克风，边录边听写。
     fn listen(&mut self) {
-        let Some(pen) = self.pen.clone().filter(|_| self.open.as_ref().is_some_and(|open| !open.told)) else { return };
+        let ready = match &self.to_settings {
+            Some(hears) => hears.load(Ordering::SeqCst),
+            None => self.open.as_ref().is_some_and(|open| !open.told),
+        };
+        let Some(pen) = self.pen.clone().filter(|_| ready) else { return };
+        if !pen.hears() && self.to_settings.is_some() {
+            return self.voice(Voice::Failed(Trouble::NoEars));
+        }
         if !pen.hears() {
             return self.change(|slip| {
                 slip.aside = Some(Aside::Trouble(Trouble::NoEars));
@@ -822,8 +855,24 @@ impl Desk {
         }
     }
 
-    fn voice(&self, voice: Voice) {
-        self.change(move |slip| slip.hear(voice));
+    fn voice(&mut self, voice: Voice) {
+        if self.to_settings.is_none() {
+            return self.change(move |slip| slip.hear(voice));
+        }
+        let (words, done) = match voice {
+            Voice::Start => (String::new(), false),
+            Voice::Words(words) => (words, false),
+            Voice::Done(words) => (words, true),
+            Voice::Failed(why) => {
+                return self.settings.update(move |settings, _| settings.not_heard(why.say().into()));
+            }
+            Voice::Level(_) | Voice::Ended => return,
+        };
+        self.settings.update(move |settings, tx| {
+            if settings.listens() {
+                settings.dictated(&words, done, tx);
+            }
+        });
     }
 
     /// 叫笔写这一段。已经提前写着的话，接着用。

@@ -44,7 +44,7 @@ if ($window) {
     $h = [IntPtr]$window.Current.NativeWindowHandle
     $icon = [Z.W]::SendMessage($h, 0x7F, [IntPtr]1, [IntPtr]::Zero)
     if ($Save -and $icon -ne [IntPtr]::Zero) { $i = [Drawing.Icon]::FromHandle($icon); $i.ToBitmap().Save($Save) }
-    $button = Wait-For { $window.FindFirst($scope::Descendants, [Windows.Automation.PropertyCondition]::new($A::NameProperty, '换个地方装')) }
+    $button = Wait-For { $window.FindAll($scope::Descendants, [Windows.Automation.Condition]::TrueCondition) | Where-Object { $_.Current.Name -like '装在*' } | Select-Object -First 1 }
 }
 $dialog = $null
 if ($button) {

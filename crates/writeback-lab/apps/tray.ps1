@@ -1,4 +1,4 @@
-# pwsh tray.ps1 <jupen.exe>：真的去点托盘图标、菜单、「开机时自动启动」和换快捷键。
+# pwsh tray.ps1 <jupen.exe>：真的去点托盘图标、菜单、「开机」和换快捷键，在设置里说一句、按住说一句。
 # 用测试版自己的图标名「Jupen 测试」和启动项 app.jupen.test，不碰正在用的朱批。会动鼠标，约一分钟。
 param([Parameter(Mandatory)][string]$App, [string]$Shot)
 $ErrorActionPreference = 'Stop'
@@ -110,8 +110,8 @@ try {
   $window = Wait-For { Find-Window } 6000
   Say ($null -ne $window) '左键点图标，打开设置窗口'
   if (!$window) { $root.FindAll($T::Children, (Where-Is $A::ProcessIdProperty $p.Id)) | ForEach-Object { "      它的窗口：$($_.Current.Name) $($_.Current.ClassName) $($_.Current.BoundingRectangle) 隐藏 $($_.Current.IsOffscreen)" }; Get-Content "$env:TEMP\jupen-tray.txt" -Encoding utf8; throw '后面的都要用这个窗口，先停' }
-  $switch = Wait-For { $window.FindAll($T::Descendants, [System.Windows.Automation.Condition]::TrueCondition) | Where-Object { $_.Current.Name -eq '开机时自动启动' } | Select-Object -First 1 }
-  Say ($null -ne $switch) '设置里有「开机时自动启动」'
+  $switch = Wait-For { $window.FindAll($T::Descendants, [System.Windows.Automation.Condition]::TrueCondition) | Where-Object { $_.Current.Name -like '开机*' } | Select-Object -First 1 }
+  Say ($null -ne $switch) '设置里有「开机」'
   Click $switch
   $value = Wait-For { (Get-Item $run).GetValue($entry) }
   Say ($value -eq "`"$App`"") "打开开机启动，登记的是 $value"
@@ -133,6 +133,30 @@ try {
   Click (Find-Named $window '换快捷键'); Start-Sleep -Milliseconds 300
   Press-Keys 0x12, $key
   Say ([bool](Wait-For { !(Test-Free $key) })) "换回 Alt $([char]$key)"
+  # 说一句就改：先标红，点头才算，改完还能改回去。
+  $box = Find-Named $window '说一句，改设置'
+  Say ($null -ne $box) '最下面能说一句'
+  Click $box; Start-Sleep -Milliseconds 200
+  $box.GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).SetValue('日语'); Start-Sleep -Milliseconds 200
+  Press-Keys 0x0D
+  Say ([bool](Wait-For { Find-Named $window '照改*' })) '说「日语」，标红等着点头'
+  Say ([bool](Find-Named $window '写成：英语')) '点头以前没改'
+  Start-Sleep -Milliseconds 300; Press-Keys 0x0D
+  Say ([bool](Wait-For { Find-Named $window '写成：日语' })) '按 Enter，改了'
+  Click (Wait-For { Find-Named $window '改回去' })
+  Say ([bool](Wait-For { Find-Named $window '写成：英语' })) '点「改回去」，回到英语'
+  # 窗口在最前面时按住快捷键说，字进这个框，不弹纸条。
+  $owner = 0; [void][Z.U]::GetWindowThreadProcessId([Z.U]::GetForegroundWindow(), [ref]$owner)
+  if ($owner -ne $p.Id) { throw '设置窗口不在最前面，不按键' }
+  foreach ($k in 0x12, $key) { [Z.U]::keybd_event([byte]$k, 0, 0, [UIntPtr]::Zero) }
+  Start-Sleep -Milliseconds 2500
+  foreach ($k in $key, 0x12) { [Z.U]::keybd_event([byte]$k, 0, 2, [UIntPtr]::Zero) }
+  Say ([bool](Wait-For { Find-Named $window '这里改不了这个*' } 8000)) '按住快捷键说一句不相干的，说了改不了'
+  $heard = (Find-Named $window '说一句，改设置').GetCurrentPattern([System.Windows.Automation.ValuePattern]::Pattern).Current.Value
+  Say ($heard -like '这个需求*') "说的话写在框里：$heard"
+  Press-Keys 0x1B; Start-Sleep -Milliseconds 300
+  Say ([bool](Find-Window)) '按 Esc 先清空，窗口还在'
+
   function Get-Used { $p.Refresh(); [int]($p.PrivateMemorySize64 / 1MB) }
   $open = Get-Used
   if ($Shot) {
