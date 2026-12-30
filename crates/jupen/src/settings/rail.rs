@@ -20,6 +20,7 @@ pub(super) fn key(item: Item) -> &'static str {
         Item::Around => "around",
         Item::Edits => "edits",
         Item::Memory => "memory",
+        Item::Ears => "ears",
         Item::Hotkey => "hotkey",
         Item::Login => "login",
         Item::Place => "relocate",
@@ -38,6 +39,7 @@ pub(super) fn name(item: Item) -> &'static str {
         Item::Around => t!("rail.around"),
         Item::Edits => t!("rail.edits"),
         Item::Memory => t!("rail.memory"),
+        Item::Ears => t!("rail.ears"),
         Item::Hotkey => t!("rail.hotkey"),
         Item::Login => t!("rail.login"),
         Item::Place => t!("rail.place"),
@@ -146,7 +148,7 @@ pub(super) fn view(s: &Settings, ink: &Ink) -> El {
         )
         .on_press(|s: &mut Settings| s.edit_prompts()),
     ];
-    let who = [
+    let mut who = vec![
         opens(Item::Service, model.to_owned(), logo::of(service).map(|logo| logo.draw(16.0, ink.text)), s.moving)
             .on_press(|s: &mut Settings| s.ask_who()),
         opens(Item::Key, key_words.to_owned(), None, s.keying).on_press(|s: &mut Settings, tx: &mut Tx| {
@@ -156,6 +158,11 @@ pub(super) fn view(s: &Settings, ink: &Ink) -> El {
             }
         }),
     ];
+    let listener = match here::state() {
+        State::Getting(percent) => t!("rail.ears.getting", percent = percent),
+        _ => service.listener().map_or(t!("rail.ears.none"), |(name, _)| name).to_owned(),
+    };
+    who.push(opens(Item::Ears, listener, None, s.shelf == Some(Shelf::Ears)).on_press(|s: &mut Settings| s.shelf = Some(Shelf::Ears)));
     let knows = [
         opens(Item::Live, live, None, s.shelf == Some(Shelf::Live)).on_press(|s: &mut Settings| s.shelf = Some(Shelf::Live)),
         rows.switch(Item::Around, s.setup.looks, if s.setup.looks { t!("look.yes") } else { t!("look.no") }, Settings::toggle_looks),
@@ -175,7 +182,7 @@ pub(super) fn view(s: &Settings, ink: &Ink) -> El {
         .shrink_by(0.0)
         .child(group(how.into()))
         .child(rule())
-        .child(group(who.into()))
+        .child(group(who))
         .child(rule())
         .child(group(knows.into()))
         .child(rule())

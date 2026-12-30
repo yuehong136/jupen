@@ -14,7 +14,7 @@ use platform::hear::Deaf;
 use serde_json::{Value, json};
 use ureq::tls::{RootCerts, TlsConfig};
 
-use crate::ear::Ear;
+use crate::ear::{Ear, State, here};
 use crate::habits::{Pair, Wish};
 use crate::reader::{EVERYONE, Reader};
 use crate::service::{OPENAI, Service};
@@ -168,7 +168,8 @@ impl Trouble {
             Self::MicBlocked => t!("trouble.mic_blocked"),
             Self::MicMissing => t!("trouble.mic_missing"),
             Self::MicBroken => t!("trouble.mic_broken"),
-            Self::NoEars => t!("trouble.no_ears"),
+            Self::NoEars if here::state() == State::Unable => t!("trouble.no_ears"),
+            Self::NoEars => t!("ears.offer"),
             Self::EarsBlocked => t!("trouble.ears_blocked"),
             Self::EarsOff => t!("trouble.ears_off"),
             Self::EarsBroken => t!("trouble.ears_broken"),
@@ -376,6 +377,7 @@ impl Pen {
     /// 听一段话，边听边把文字交给 `hear`。`sound` 断开就是说完了。`words`：用户自己的词，听写时提示一下。
     pub fn listen(&self, words: &[String], sound: &Receiver<Vec<i16>>, hear: &mut dyn FnMut(&str) -> bool) -> Result<String, Trouble> {
         match self {
+            Self::Live { .. } if here::ready() => here::listen(words, sound, hear),
             Self::Live { pass: Pass::Key(key), service, ear, .. } if service.transcribes() => ear.listen(key, words, sound, hear),
             Self::Live { .. } => Ok(platform::hear::listen(words, sound, hear)?),
             Self::Demo => Ok(demo_words(sound, hear)),

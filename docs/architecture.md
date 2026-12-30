@@ -61,6 +61,7 @@ Password fields are never read. Windows running as administrator cannot be read 
 | Clipboard | Delayed rendering, which says who read it | X11 selections, which say who read it | Wayland data offers | Pasteboard. It does not say who read it, so only the text field counts |
 | Paste | Simulated keys | XTest | RemoteDesktop portal. The user allows it once | Simulated keys |
 | Old terminals | Ctrl Shift V or Shift Insert | Shift Insert with the English in PRIMARY as well | Ctrl Shift V | ⌘V |
+| Dictation without OpenAI | Qwen3-ASR on this computer, `ear/here.rs` | The same | The same | The system’s own dictation |
 | Shortcut | `RegisterHotKey` | X11 grab | GlobalShortcuts portal, GNOME 48 or newer. The user allows it once | Carbon hot key |
 | Tested | On real desktops, and by script on GitHub’s Windows (`look-windows.sh`) | By script on a virtual desktop (`look-linux.py`) | On a virtual GNOME 50 desktop | By script on GitHub’s Macs: TextEdit (`look-mac.sh`), Pinyin in the slip (`type-mac.sh`), dictation (`hear-mac.sh`), and updating (`update-mac.mjs`) |
 

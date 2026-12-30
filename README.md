@@ -99,7 +99,7 @@ The interface is in Chinese or English and follows your system. On Windows the s
 
 ## Bring your own model
 
-OpenAI is the default. DeepSeek, Qwen, Kimi, Zhipu, Doubao, OpenRouter, Ollama on your own machine, and any OpenAI-compatible address work too. Read-back and refine need OpenAI. So does voice, except on a Mac, which can use its own dictation. The writing prompts can be edited in settings.
+OpenAI is the default. DeepSeek, Qwen, Kimi, Zhipu, Doubao, OpenRouter, Ollama on your own machine, and any OpenAI-compatible address work too. Read-back and refine need OpenAI. Voice doesn’t: a Mac can use its own dictation, and Windows and Linux can download a model that listens on the computer itself. The writing prompts can be edited in settings.
 
 ## What leaves your computer
 

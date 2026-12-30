@@ -55,6 +55,10 @@ rune-update = { git = "https://github.com/anomalyco/rune", rev = "0fd8df2c22868b
 windows.workspace = true
 winreg = "0.56"
 
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+# 在本机听写。Mac 用系统自己的。
+transcribe-cpp = { version = "0.6.0", default-features = false }
+
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 

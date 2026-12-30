@@ -11,7 +11,7 @@ Next most useful: an app where the text did not go back in. Say which app and ve
 ## Changing the code
 
 1. For anything larger than a fix, open an issue first so we can agree on the shape.
-2. You need Rust stable, a C compiler (the MSVC build tools, Xcode’s command line tools, or gcc), and Node 24 for the scripts.
+2. You need Rust stable, a C and C++ compiler (the MSVC build tools, Xcode’s command line tools, or gcc and g++), CMake on Windows and Linux, and Node 24 for the scripts.
 3. Follow [AGENTS.md](AGENTS.md). It holds the commands and rules, and they apply to people too.
 4. Before you open the pull request, run `cargo fmt --check`, `cargo clippy --workspace --all-targets -- -D warnings` and `cargo test --workspace`.
 5. Say what you tested on a real computer and what you did not.

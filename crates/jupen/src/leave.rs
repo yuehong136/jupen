@@ -10,6 +10,7 @@ use rune::{
 };
 use rune_update::win_install::location::InstallLocation;
 
+use crate::ear::here;
 use crate::settings::{self, FINE, SENTENCE, TITLEBAR};
 use crate::view::{NIB, ink_of};
 use crate::{brand, install, path, setup, update, vault};
@@ -167,6 +168,8 @@ pub fn clear_up(purge: bool) {
         path::remove(&home);
     }
     update::clear_up();
+    // 听写的模型有 850 MB，留着设置也不留它。
+    here::remove();
     if purge {
         vault::forget_all();
         if let Some(folder) = setup::folder() {

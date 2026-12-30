@@ -8,6 +8,7 @@ use std::time::Instant;
 
 use rune::TextEdit;
 
+use crate::ear::{State, here};
 use crate::frame::Frame;
 use crate::habits::{Habits, Pair};
 use crate::pen::Trouble;
@@ -286,6 +287,8 @@ pub enum Todo {
     Allow,
     /// 收起来，打开朱批的设置。
     Settings,
+    /// 下载在本机听写的模型。纸条不收，写到一半的字还在。
+    GetEars,
 }
 
 /// 一版英文，和跟着它的朱批、问题、回读、走样的地方。
@@ -1019,7 +1022,11 @@ impl Slip {
                 Todo::Close
             }
             (Press::Fix, _) => {
-                let todo = if self.aside == Some(NO_EARS) { Todo::Settings } else { Todo::Allow };
+                let todo = match (self.aside == Some(NO_EARS), here::state()) {
+                    (true, State::Missing) => return Todo::GetEars,
+                    (true, _) => Todo::Settings,
+                    _ => Todo::Allow,
+                };
                 self.leave();
                 todo
             }
@@ -1133,13 +1140,15 @@ impl Slip {
     /// 墨条上的那句话。
     pub fn status(&self) -> String {
         if let Some(ear) = &self.ear {
+            let listener = if self.demo { None } else { setup::now().service.listener() };
+            let who = listener.map_or(t!("ears.on"), |(_, listening)| listening);
             return match (&self.phase, ear) {
                 _ if self.queued => t!("slip.noted_ear").into(),
                 (_, Ear { ended: true, .. }) => t!("slip.last_words").into(),
                 // 说的话写在纸上，墨条只说松手以后会怎样。
-                (Phase::Composing, _) => t!("slip.listen").into(),
-                (_, ear) if self.reading && ear.words.is_empty() => t!("slip.listen_reply").into(),
-                (_, ear) if ear.words.is_empty() => t!("slip.listen_change").into(),
+                (Phase::Composing, _) => t!("slip.listen", who = who),
+                (_, ear) if self.reading && ear.words.is_empty() => t!("slip.listen_reply", who = who),
+                (_, ear) if ear.words.is_empty() => t!("slip.listen_change", who = who),
                 // 话长了只留最后几个字，墨条不会越撑越宽。
                 (_, ear) => match ear.words.char_indices().rev().nth(15) {
                     Some((from, _)) if from > 0 => format!("…{}", &ear.words[from..]),
@@ -1156,7 +1165,13 @@ impl Slip {
             Some(Aside::Checked(n)) => return tn!("slip.checked", *n),
             Some(Aside::Unmarked) if self.reading => return t!("slip.unmarked_read").into(),
             Some(Aside::Unmarked) => return t!("slip.unmarked").into(),
-            Some(Aside::Trouble(why)) => return why.say().into(),
+            Some(Aside::Trouble(why)) => {
+                return match (why, here::state()) {
+                    (Trouble::NoEars, State::Getting(percent)) => t!("ears.getting", percent = percent),
+                    (Trouble::NoEars, State::Ready) => t!("ears.ready").into(),
+                    _ => why.say().into(),
+                };
+            }
             Some(Aside::Locked { some: true }) => return t!("slip.locked_app").into(),
             Some(Aside::Locked { some: false }) => return t!("slip.locked").into(),
             None => {}
@@ -1250,7 +1265,11 @@ impl Slip {
         match self.aside {
             _ if self.phase != Phase::Composing => None,
             Some(Aside::Locked { .. }) => Some(t!("remedy.allow")),
-            Some(NO_EARS) => Some(t!("remedy.settings")),
+            Some(NO_EARS) => match here::state() {
+                State::Unable => Some(t!("remedy.settings")),
+                State::Missing => Some(t!("ears.get")),
+                State::Getting(_) | State::Ready => None,
+            },
             _ => None,
         }
     }
@@ -1528,10 +1547,31 @@ mod tests {
         s.compose();
         s.aside = Some(NO_EARS);
         assert_eq!(s.enter_label(), Some(t!("slip.translate")), "再试一次也听不了");
-        assert_eq!((s.fix(), s.press(Press::Fix)), (Some(t!("remedy.settings")), Todo::Settings));
+        s.typing.text = "写到一半".into();
+        if here::state() == State::Unable {
+            assert_eq!((s.fix(), s.press(Press::Fix)), (Some(t!("remedy.settings")), Todo::Settings));
+        } else {
+            assert_eq!((s.status(), s.fix()), (t!("ears.offer").into(), Some(t!("ears.get"))));
+            assert_eq!(s.press(Press::Fix), Todo::GetEars);
+            assert_eq!((s.phase.clone(), s.typing.text.as_str()), (Phase::Composing, "写到一半"), "下载时接着写，纸条不收");
+        }
         let mut s = polished();
         s.aside = Some(NO_EARS);
         assert_eq!(s.fix(), None, "纸上有英文，不能点一下就没了");
+    }
+
+    #[test]
+    fn while_i_talk_the_slip_says_who_is_listening() {
+        let mut s = slip();
+        s.compose();
+        s.hear(Voice::Start);
+        assert_eq!(s.status(), t!("slip.listen", who = t!("ears.on_openai")));
+        if here::state() != State::Unable {
+            here::pretend(State::Ready);
+            assert_eq!(s.status(), t!("slip.listen", who = t!("ears.on_here")), "下载好了就归本机听，声音不再发出去");
+        }
+        s.demo = true;
+        assert_eq!(s.status(), t!("slip.listen", who = t!("ears.on")), "演示时没有谁真的在听");
     }
 
     #[test]

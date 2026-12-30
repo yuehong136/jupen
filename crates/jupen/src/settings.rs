@@ -15,6 +15,7 @@ use rune::{
 };
 
 use crate::combo::Combo;
+use crate::ear::{State, here};
 use crate::habits::{self, Pair};
 #[cfg(windows)]
 use crate::leave;
@@ -86,6 +87,8 @@ pub enum Change {
     ForgetRecent,
     /// 在这个软件里打开或关掉边打边译。
     Live(Pair, bool),
+    /// 下载在本机听写的模型，或者不要了。
+    Ears(bool),
 }
 
 /// 密钥走到哪一步了。
@@ -116,6 +119,7 @@ pub enum Link {
 enum Shelf {
     Memory,
     Live,
+    Ears,
     /// 新版改了什么。
     Notes,
 }
@@ -717,21 +721,26 @@ fn shelf_view(s: &Settings, shelf: Shelf) -> El {
     let (key, label, from) = match shelf {
         Shelf::Memory => ("shelf-memory", t!("rail.memory"), "memory"),
         Shelf::Live => ("shelf-live", t!("rail.live"), "live"),
+        Shelf::Ears => ("shelf-ears", t!("rail.ears"), "ears"),
         Shelf::Notes => ("shelf-notes", t!("update.what"), "notes"),
     };
     let inside = match shelf {
         Shelf::Memory => terms(s, &ink),
         Shelf::Live => live(s, &ink),
+        Shelf::Ears => ears(s, &ink),
         Shelf::Notes => changes(s, &ink),
     };
     let close = |s: &mut Settings| s.shelf = None;
     let back = (shelf == Shelf::Notes && s.arrived.is_some() && !matches!(s.news, News::Ready(_)))
         .then(|| crate::view::button(t!("update.go_back"), "", false).on_press(|s: &mut Settings| (s.shelf = None, s.go_back()).1));
     let head = text(label).font(TextStyle { line_height: 26.0, ..TextStyle::new(16.0, 500.0) }).color(Color::WHITE);
-    let done = crate::view::button(t!("shelf.close"), "Esc", true).on_press(close);
+    let act = (shelf == Shelf::Ears).then(ears_act).flatten();
+    // 有要紧的事可点时，“好”退一步。
+    let leads = act.is_some() && here::state() == State::Missing;
+    let done = crate::view::button(t!("shelf.close"), "Esc", !leads).on_press(close);
     panel(key, label, from, close)
         .child(col().w_full().px(12.0).pt(10.0).gap(12.0).max_h(360.0).scroll(ScrollSpec::default()).child(head).child(inside))
-        .child(row().w_full().justify_end().gap(4.0).children(back).child(done))
+        .child(row().w_full().justify_end().gap(4.0).children(back).children(act).child(done))
 }
 
 /// `lights`：Mac 窗口左上角那三个按钮占到哪里。别的系统上是 0。
@@ -1151,20 +1160,69 @@ fn live(s: &Settings, ink: &Ink) -> El {
         .children((!s.live.is_empty()).then(|| text(note).font(FINE).color(ink.mute).w_full().wrap()))
 }
 
+impl Settings {
+    /// 按住说话了，可是还没有谁来听：把下载的那一格拉开。
+    pub fn offer_ears(&mut self) {
+        self.shelf = Some(Shelf::Ears);
+    }
+}
+
+/// 说话由谁来听：接的服务，还是这台电脑。
+fn ears(s: &Settings, ink: &Ink) -> El {
+    let service = s.setup.service;
+    let state = here::state();
+    let words = match state {
+        State::Ready => t!("ears.here"),
+        // Mac 用系统自己的听写，没有要下载的。
+        State::Unable if service.transcribes() => t!("ears.openai"),
+        State::Unable if service.hears() => t!("settings.fine.system_ears"),
+        State::Unable => t!("trouble.no_ears"),
+        _ if service.transcribes() => t!("ears.why_swap"),
+        _ => t!("ears.why"),
+    };
+    let done = if let State::Getting(percent) = state { Some(percent) } else { None };
+    let bar = done.map(|percent| {
+        col().w_full().gap(8.0).child(text(t!("ears.getting", percent = percent)).font(FINE).color(ink.text).role("status")).child(
+            el().w_full()
+                .h(4.0)
+                .radius(2.0)
+                .fill(ink.line)
+                .child(el().h_full().w_frac(f32::from(percent) / 100.0).radius(2.0).fill(ink.text)),
+        )
+    });
+    col().key("ears-shelf").w_full().gap(12.0).child(text(words).font(FINE).color(ink.mute).w_full().wrap()).children(bar)
+}
+
+/// 下载、不下了、删掉，和“好”摆在一排。
+fn ears_act() -> Option<El> {
+    let act =
+        |key, label, on: bool| crate::view::button(label, "", on).key(key).on_press(move |s: &mut Settings| (s.tell)(Change::Ears(on)));
+    match here::state() {
+        State::Unable => None,
+        State::Missing => Some(act("get-ears", t!("ears.get_size"), true)),
+        State::Getting(_) => Some(act("stop-ears", t!("ears.stop"), false)),
+        State::Ready => Some(act("drop-ears", t!("ears.drop"), false)),
+    }
+}
+
 fn fine_print(s: &Settings, ink: &Ink) -> El {
     let service = s.setup.service;
     let line = |words: &str| text(words.to_owned()).font(FINE).color(ink.mute).w_full().wrap();
     let whose = if service.plan {
         t!("settings.fine.plan", vault = brand::vault())
     } else if service.is_openai() {
-        t!("settings.fine.openai", vault = brand::vault())
+        // 听写已经改在本机了，就不能再说声音会发出去。
+        let sent = if here::ready() { t!("settings.fine.text_only") } else { t!("settings.fine.text_and_voice") };
+        t!("settings.fine.openai", vault = brand::vault(), sent = sent)
     } else if service.is_local() {
         t!("settings.fine.local").into()
     } else {
         t!("settings.fine.other", vault = brand::vault(), host = service.host())
     };
     // 这家不会听、系统会听的，说清是谁在听。
-    let mic = if service.transcribes() {
+    let mic = if here::ready() {
+        [t!("settings.fine.mic"), t!("settings.fine.ears_here")].join(t!("gap"))
+    } else if service.transcribes() {
         t!("settings.fine.mic").to_owned()
     } else {
         [t!("settings.fine.mic"), t!("settings.fine.system_ears")].join(t!("gap"))
@@ -1174,15 +1232,17 @@ fn fine_print(s: &Settings, ink: &Ink) -> El {
 }
 
 /// 大约花多少钱，换谁来写时看。
-fn cost(s: &Settings) -> &'static str {
+fn cost(s: &Settings) -> String {
     let service = s.setup.service;
-    match (service == OPENAI, s.setup.is_english()) {
-        _ if service.plan && service.hears() => t!("settings.fine.cost_plan_mac"),
-        _ if service.plan => t!("settings.fine.cost_plan"),
-        (true, true) => t!("settings.fine.cost"),
-        (true, false) => t!("settings.fine.cost_untested"),
-        _ => t!("settings.fine.untested"),
-    }
+    let (first, then) = match (service == OPENAI, s.setup.is_english()) {
+        _ if service.plan => (t!("settings.fine.cost_plan"), (!service.hears()).then(|| t!("settings.fine.plan_deaf"))),
+        (true, english) => {
+            let rest = [(!here::ready()).then(|| t!("settings.fine.cost_talk")), (!english).then(|| t!("settings.fine.only_english"))];
+            return std::iter::once(t!("settings.fine.cost")).chain(rest.into_iter().flatten()).collect::<Vec<_>>().join(t!("gap"));
+        }
+        _ => (t!("settings.fine.untested"), None),
+    };
+    std::iter::once(first).chain(then).collect::<Vec<_>>().join(t!("gap"))
 }
 
 /// 截图用的画面。
@@ -1239,6 +1299,11 @@ impl Settings {
             say::Edit::Login(true),
             say::Edit::Wish { reader: "client".into(), text: "语气软一点".into() },
         ]);
+    }
+
+    pub fn scene_ears(&mut self) {
+        self.link = Link::Good;
+        self.offer_ears();
     }
 
     pub fn scene_memory(&mut self) {
@@ -1333,6 +1398,7 @@ mod tests {
                     Change::Wish { reader, text } => format!("以后写给 {reader}：{text}"),
                     Change::ForgetRecent => "忘掉刚才说的".into(),
                     Change::Live((app, _), on) => format!("边打边译：{app} {on}"),
+                    Change::Ears(on) => format!("本机听写：{on}"),
                     Change::Recording(on) => format!("等快捷键：{on}"),
                     Change::Hotkey(combo) => format!("换成：{combo}"),
                     Change::DropKey(service) => format!("删密钥：{}", service.host()),
@@ -1357,6 +1423,31 @@ mod tests {
         assert!(!runtime.state.setup.looks && runtime.state.notice.is_none());
         click(&mut runtime, "edits", 0.3);
         assert!(runtime.state.setup.learns && runtime.state.notice.is_some());
+    }
+
+    #[test]
+    fn the_dictation_row_says_who_listens_and_what_that_costs() {
+        let listener = |s: &Settings| s.setup.service.listener().map(|(name, _)| name);
+        let (mut runtime, told) = open(had_a_key);
+        assert_eq!(listener(&runtime.state), Some("OpenAI"));
+        assert!(cost(&runtime.state).contains(t!("settings.fine.cost_talk")));
+        click(&mut runtime, "ears", 0.1);
+        assert_eq!(runtime.state.shelf, Some(Shelf::Ears));
+        if here::state() == State::Unable {
+            return;
+        }
+        click(&mut runtime, "get-ears", 0.2);
+        here::pretend(State::Getting(43));
+        runtime.invalidate();
+        runtime.frame(0.3);
+        click(&mut runtime, "stop-ears", 0.4);
+        here::pretend(State::Ready);
+        runtime.invalidate();
+        runtime.frame(0.5);
+        assert_eq!(listener(&runtime.state), Some(t!("ears.by_here")));
+        assert!(!cost(&runtime.state).contains(t!("settings.fine.cost_talk")), "本机听不花钱");
+        click(&mut runtime, "drop-ears", 0.6);
+        assert_eq!(*told.borrow(), ["本机听写：true", "本机听写：false", "本机听写：false"]);
     }
 
     #[test]

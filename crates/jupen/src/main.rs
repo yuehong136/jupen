@@ -755,6 +755,15 @@ const WINDOW_SCENES: &[(&str, fn(&mut settings::Settings))] = &[
         s.agree();
     }),
     ("memory", |s| s.scene_memory()),
+    ("ears", |s| s.scene_ears()),
+    ("ears-getting", |s| {
+        ear::here::pretend(ear::State::Getting(43));
+        s.scene_ears();
+    }),
+    ("ears-ready", |s| {
+        ear::here::pretend(ear::State::Ready);
+        s.scene_ears();
+    }),
     ("notes", |s| s.scene_notes()),
     ("forget", |s| s.link = settings::Link::Forgetting),
     ("crowded", |s| s.scene_crowded()),
@@ -868,6 +877,19 @@ const SLIP_SCENES: &[(&str, fn(&mut slip::Slip))] = &[
         s.compose();
         s.hear(slip::Voice::Start);
         s.hear(slip::Voice::Words("这个需求我们先不做了吧，".into()));
+        // 演示时没有谁真的在听，不写名字；这里要看的正是名字。
+        s.demo = false;
+        talk(s);
+    }),
+    ("listening-here", |s| {
+        s.frame.grow_up = true;
+        s.frame.height = 420.0;
+        ear::here::pretend(ear::State::Ready);
+        s.compose();
+        s.hear(slip::Voice::Start);
+        s.hear(slip::Voice::Words("这个需求我们先不做了吧，".into()));
+        // 演示时没有谁真的在听，不写名字；这里要看的正是名字。
+        s.demo = false;
         talk(s);
     }),
     ("revising", |s| {
@@ -898,6 +920,13 @@ const SLIP_SCENES: &[(&str, fn(&mut slip::Slip))] = &[
     ("no-ears", |s| {
         s.frame.grow_up = true;
         s.frame.height = 420.0;
+        s.compose();
+        s.aside = Some(slip::Aside::Trouble(pen::Trouble::NoEars));
+    }),
+    ("no-ears-getting", |s| {
+        s.frame.grow_up = true;
+        s.frame.height = 420.0;
+        ear::here::pretend(ear::State::Getting(43));
         s.compose();
         s.aside = Some(slip::Aside::Trouble(pen::Trouble::NoEars));
     }),

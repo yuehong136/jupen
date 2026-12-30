@@ -18,6 +18,7 @@ pub(super) enum Item {
     Around,
     Edits,
     Memory,
+    Ears,
     Hotkey,
     Login,
     Place,
@@ -25,7 +26,7 @@ pub(super) enum Item {
 }
 
 /// 找一行时认的词。界面上写着的不用再列。
-const ALSO: [(Item, &[&str]); 13] = [
+const ALSO: [(Item, &[&str]); 14] = [
     (Item::Language, &["语言", "翻译成", "language", "translate"]),
     (Item::Audience, &["对象", "读者", "受众", "audience", "reader"]),
     (Item::Wording, &["提示词", "写法", "prompt"]),
@@ -35,6 +36,7 @@ const ALSO: [(Item, &[&str]); 13] = [
     (Item::Around, &["对话", "上下文", "聊天记录", "context", "chat"]),
     (Item::Edits, &["改法", "学习", "learn", "edits"]),
     (Item::Memory, &["记忆", "记住", "术语", "译法", "口气", "memory", "terms", "voice"]),
+    (Item::Ears, &["语音", "说话", "麦克风", "离线", "dictation", "speech", "offline"]),
     (Item::Hotkey, &["快捷键", "按键", "shortcut", "hotkey"]),
     (Item::Login, &["开机", "启动", "startup", "login"]),
     (Item::Place, &["安装", "位置", "文件夹", "搬", "folder"]),
@@ -509,7 +511,11 @@ pub(super) fn view(s: &Settings) -> El {
         }
         Stage::Thinking => return bar.child(say(t!("say.thinking").into())).child(no(t!("cancel"))),
         Stage::Listening => {
-            let words = if s.saying.words.text.is_empty() { t!("say.listening").to_owned() } else { s.saying.words.text.clone() };
+            let words = if s.saying.words.text.is_empty() {
+                s.setup.service.listener().map_or_else(|| t!("ears.on").to_owned(), |(_, on)| t!("say.listening", who = on))
+            } else {
+                s.saying.words.text.clone()
+            };
             return bar.child(say(words));
         }
         Stage::Idle | Stage::Done(_) | Stage::Told(_) => {}

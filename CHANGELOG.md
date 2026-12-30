@@ -14,7 +14,10 @@ What changed in each version, in English and then in Chinese. Both go on the rel
 - The settings window can be resized
 - The empty slip is ready for Chinese the moment it opens on a Mac, and on Linux with fcitx5, even if you were typing English. When it closes, your keyboard is back the way it was. Windows already did this
 - On a Mac, the input method connects the moment the slip opens, and what you are still composing is kept when it finishes early
+- On Windows and Linux, holding the keys to talk now works with any AI service. This computer does the listening: one 850 MB download, then it’s free, works offline, and the sound never leaves the computer. Hold `Alt E` and the slip offers the download, or look for Dictation in settings. If you use OpenAI you can switch to it too
+- While you talk, the slip says who is listening: OpenAI, this computer or your Mac. Settings has it in a line of its own
 - The microphone also opens on sound cards that insist on their own buffer size
+- On Windows, Jupen opens on computers that never had the Visual C++ runtime installed
 - On Linux without a graphics driver, the slip could not be drawn but still took `Enter` and `Esc`. Now it lets go of the keys and says what to install
 - On Linux with X11, the empty slip closed itself about a second after it opened, so what you typed went nowhere. It now stays open
 - On Linux, a quick press of `Alt E` right after starting is no longer taken for holding it to talk
@@ -27,9 +30,12 @@ What changed in each version, in English and then in Chinese. Both go on the rel
 - 输入框里的灰色提示字，不再当成你写的。如果是 Claude、Codex 给的中文建议，纸条会问你用不用，按 `↑` 就用
 - Windows 上打开设置时，任务栏显示朱批自己的图标
 - 设置窗口可以调大小
+- Windows 和 Linux 上，接哪家 AI 都能按住说话了：在这台电脑上听，下载一次 850 MB，以后不花钱、不联网也行，声音不会发出去。按住 `Alt E`，纸条会问你要不要下载，也可以在设置的“听写”里点。用 OpenAI 的也能换成它
+- 说话时，纸条会写明是谁在听：OpenAI、本机还是 Mac 自带的。设置里也单有“听写”一行
 - Mac 和用 fcitx5 的 Linux 上，空白纸条一打开就能直接打中文，原来停在英文也一样，不用先切换。收起以后，键盘还是原来的样子。Windows 上本来就是这样
 - Mac 上纸条一打开就接上输入法；输入法提前收尾时，正在拼的字会留下，不再丢掉
 - 有的声卡只认自己的缓冲大小，现在也能录音
+- Windows 上，从没装过 VC 运行库的电脑也能打开朱批
 - Linux 上没有显卡驱动时，纸条画不出来，却还占着 `Enter` 和 `Esc`。现在会马上还回去，并告诉你要装什么
 - Linux 的 X11 上，空白纸条打开约一秒就自己收走，打的字也没了。现在会一直开着
 - Linux 上刚启动就点一下 `Alt E`，不再被当成按住说话

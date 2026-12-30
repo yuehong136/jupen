@@ -408,7 +408,7 @@ fn later((version, build): (&str, u64), (than, before): (&str, u64)) -> bool {
     matches!((numbers(version), numbers(than)), (Some(new), Some(old)) if (new, build) > (old, before))
 }
 
-fn hex(bytes: &[u8]) -> String {
+pub fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 

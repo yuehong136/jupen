@@ -19,6 +19,7 @@ use rune::{AppHandle, DisplayTarget, OverlayHandle, OverlayPlacement};
 
 use crate::brand;
 use crate::combo::Combo;
+use crate::ear::{State, here};
 use crate::edits;
 use crate::frame::{self, Anchor, Screen, Spot};
 use crate::guide::{self, Ask};
@@ -315,6 +316,11 @@ impl Desk {
                     install::notify(title, more);
                 }
                 Event::Change(Change::Live(app, on)) => self.set_live(&app, on),
+                Event::Change(Change::Ears(true)) => self.get_ears(),
+                Event::Change(Change::Ears(false)) => {
+                    here::remove();
+                    self.settings.update(|_, _| ());
+                }
                 Event::Step(job, step) if job == self.jobs.now() => self.step(step),
                 Event::Step(job, step) => {
                     if let Some(ahead) = self.ahead.as_mut().filter(|ahead| ahead.job == job) {
@@ -892,7 +898,12 @@ impl Desk {
             Voice::Words(words) => (words, false),
             Voice::Done(words) => (words, true),
             Voice::Failed(why) => {
-                return self.settings.update(move |settings, _| settings.not_heard(why.say().into()));
+                return self.settings.update(move |settings, _| {
+                    if why == Trouble::NoEars && here::state() != State::Unable {
+                        return settings.offer_ears();
+                    }
+                    settings.not_heard(why.say().into());
+                });
             }
             Voice::Level(_) | Voice::Ended => return,
         };
@@ -1350,6 +1361,7 @@ impl Desk {
                 }
                 self.close();
             }
+            Todo::GetEars => self.get_ears(),
             Todo::Settings => {
                 self.close();
                 self.settings.open();
@@ -1370,6 +1382,26 @@ impl Desk {
                 crate::open_access_page();
             }
         }
+    }
+
+    /// 下载在本机听写的模型。要好几分钟，用户多半已经去干别的了，好了、没成都说一声。
+    fn get_ears(&self) {
+        let (over, settings) = (self.over.clone(), self.settings.clone());
+        thread::spawn(move || {
+            // 百分之几由界面自己去问，这里只叫它们重画。
+            let done = here::fetch(|| {
+                over.update(|_, _| ());
+                settings.update(|_, _| ());
+            });
+            match done {
+                Ok(()) if here::ready() => install::notify(t!("ears.ready"), t!("ears.ready_more")),
+                Ok(()) => false,
+                Err(why) => {
+                    log!("听写的模型没下成：{why}");
+                    install::notify(t!("ears.failed"), why)
+                }
+            };
+        });
     }
 
     /// 英文要重写了，之前换过的词不作数。

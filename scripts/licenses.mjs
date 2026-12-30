@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 
-const NAMED = /^(licen[sc]e|copying|notice|unlicense|copyright)/i
+const NAMED = /^(third-party-licen[sc]es|licen[sc]e|copying|notice|unlicense|copyright)/i
 
 export function licenses(root) {
   const systems = ['x86_64-pc-windows-msvc', 'aarch64-apple-darwin', 'x86_64-unknown-linux-gnu']

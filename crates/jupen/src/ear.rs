@@ -18,6 +18,46 @@ use tungstenite::{HandshakeError, Message, WebSocket};
 
 use crate::pen::{Trouble, refused};
 
+#[cfg(not(target_os = "macos"))]
+pub mod here;
+
+/// Mac 用系统自己的听写，不下载模型。
+#[cfg(target_os = "macos")]
+pub mod here {
+    use super::{Receiver, State, Trouble};
+
+    pub fn state() -> State {
+        State::Unable
+    }
+
+    pub fn ready() -> bool {
+        false
+    }
+
+    pub fn pretend(_: State) {}
+
+    pub fn listen(_: &[String], _: &Receiver<Vec<i16>>, _: &mut dyn FnMut(&str) -> bool) -> Result<String, Trouble> {
+        Err(Trouble::NoEars)
+    }
+
+    pub fn fetch(_: impl Fn()) -> Result<(), &'static str> {
+        Ok(())
+    }
+
+    pub fn remove() {}
+}
+
+/// 在本机听写的模型现在怎么样。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum State {
+    /// 这台电脑带不动，或者用不着。
+    Unable,
+    Missing,
+    /// 正在下载，到了百分之几。
+    Getting(u8),
+    Ready,
+}
+
 const HOST: &str = "api.openai.com";
 const MODEL: &str = "gpt-live-transcribe";
 const CONNECT: Duration = Duration::from_secs(10);

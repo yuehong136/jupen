@@ -1,0 +1,10 @@
+[target.x86_64-pc-windows-msvc]
+# 微软的运行库直接编进来。全新的 Windows 不带它，不编进来就会说“找不到 VCRUNTIME140.dll”，打都打不开。
+rustflags = ["-C", "target-feature=+crt-static"]
+
+[env]
+# 本机听写的引擎默认照编译它的这台电脑来优化，拿到别人的电脑上会直接崩。
+# 写死成 Windows 11 认的处理器都有的这几样，`ear/here.rs` 用之前会再查一遍。
+TRANSCRIBE_CMAKE_ARGS = "-DGGML_NATIVE=OFF -DGGML_SSE42=ON -DGGML_AVX=ON -DGGML_AVX2=ON -DGGML_BMI2=ON -DGGML_FMA=ON -DGGML_F16C=ON -DCMAKE_MSVC_RUNTIME_LIBRARY=MultiThreaded"
+# 中文 Windows 上，微软的编译器默认把源码当 GBK 读，引擎里有的文件会编不过。
+CL = "/utf-8"

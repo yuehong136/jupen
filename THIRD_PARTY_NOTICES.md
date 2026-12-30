@@ -4,6 +4,8 @@
 
 语音要连加密的 WebSocket，直接依赖 rustls（Apache-2.0、ISC 或 MIT）、rustls-platform-verifier（MIT 或 Apache-2.0）、tungstenite（MIT 或 Apache-2.0）和 aws-lc-rs（ISC 与 Apache-2.0）。更新清单的签名也用 aws-lc-rs 核对。它们和其余 Rust 依赖的许可证全文，每次出安装包时由 `scripts/licenses.mjs` 统一收集，和安装包一起放在发布页上。
 
+Windows 和 Linux 上，在本机听写用的引擎是 [transcribe.cpp](https://github.com/handy-computer/transcribe.cpp)（MIT），里面带着 ggml、Silero VAD 和 miniz（都是 MIT）。用户自己点了才下载的模型是 [Qwen3-ASR-0.6B](https://huggingface.co/Qwen/Qwen3-ASR-0.6B)（Apache-2.0，通义千问团队），转换成 GGUF 的是 [Handy](https://huggingface.co/handy-computer/Qwen3-ASR-0.6B-gguf)；它不在安装包里。
+
 ## Handy
 
 https://github.com/cjpais/Handy

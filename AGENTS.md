@@ -15,7 +15,7 @@ cargo run -p jupen --features snap -- --window jupen --scene marks --theme light
 node --check <file>                                         # scripts are plain Node 24, no dependencies
 ```
 
-The first build compiles the UI framework from source and takes several minutes. You need Rust stable and a C compiler: the MSVC build tools, Xcode’s command line tools, or gcc.
+The first build compiles the UI framework from source and takes several minutes. You need Rust stable, a C and C++ compiler (the MSVC build tools, Xcode’s command line tools, or gcc and g++), and CMake on Windows and Linux.
 
 Every scene in `WINDOW_SCENES` and `SLIP_SCENES` (`crates/jupen/src/main.rs`) can be rendered to a PNG without opening a window. After a visual change, render the scenes you touched in both themes and look at them.
 

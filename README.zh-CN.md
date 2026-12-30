@@ -99,7 +99,7 @@ npx skills add yuehong136/jupen
 
 ## 模型自己选
 
-默认用 OpenAI。也能换成 DeepSeek、通义千问、Kimi、智谱、豆包、OpenRouter、本机的 Ollama，或者任何兼容 OpenAI 的地址。回读和精修只有 OpenAI 能用。听写也是，不过 Mac 上接别的服务时，会改用系统自带的听写。写作的提示词可以在设置里改。
+默认用 OpenAI。也能换成 DeepSeek、通义千问、Kimi、智谱、豆包、OpenRouter、本机的 Ollama，或者任何兼容 OpenAI 的地址。回读和精修只有 OpenAI 能用。听写不靠它也行：Mac 上用系统自带的，Windows 和 Linux 上可以下载一个模型，在这台电脑上听。写作的提示词可以在设置里改。
 
 ## 哪些内容会离开你的电脑
 

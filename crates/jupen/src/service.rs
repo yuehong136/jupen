@@ -97,9 +97,19 @@ impl Service {
         self.is_openai() && !self.plan
     }
 
-    /// 能不能按住说话。这家不会听时，看系统自己会不会。
+    /// 按住说话时由谁来听。声音交给了谁，用户要看得见。前一个是名字，后一个是正在听时说的话。`None` 就是还不能说。
+    pub fn listener(self) -> Option<(&'static str, &'static str)> {
+        if crate::ear::here::ready() {
+            Some((t!("ears.by_here"), t!("ears.on_here")))
+        } else if self.transcribes() {
+            Some(("OpenAI", t!("ears.on_openai")))
+        } else {
+            platform::hear::able().then(|| (t!("ears.by_mac"), t!("ears.on_mac")))
+        }
+    }
+
     pub fn hears(self) -> bool {
-        self.transcribes() || platform::hear::able()
+        self.listener().is_some()
     }
 
     pub fn is_openrouter(self) -> bool {
