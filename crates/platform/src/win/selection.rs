@@ -13,6 +13,7 @@ use windows::Win32::UI::Accessibility::{
 use windows::core::{BSTR, Interface};
 
 use crate::clipboard::{self, Snapshot};
+use crate::common::{self, Area};
 use crate::keys;
 use crate::target::Target;
 use crate::words::{is_whole_line, squashed};
@@ -40,10 +41,15 @@ pub fn field() -> Field {
     on_uia_thread(|automation| {
         let element = unsafe { automation.GetFocusedElement() }.ok()?;
         let password = unsafe { element.CurrentIsPassword() }.is_ok_and(|yes| yes.as_bool());
+        // 密码框不读内容。
+        let said = if password { None } else { selected(automation, &element) };
+        let nothing = matches!(&said, Some((text, true)) if text.is_empty()) && is_roomy(&element);
+        // 替别人接按键的输入框说“没选中”，等于没说。
+        let said = said.filter(|(text, _)| !text.is_empty() || !is_stand_in(&element));
         Some(Field {
             answered: true,
-            // 密码框不读内容。
-            selected: if password { None } else { selected(automation, &element) },
+            nothing: nothing && said.is_some(),
+            selected: said.map(|(text, _)| text),
             password,
             read_only: unsafe { element.GetCurrentPatternAs::<IUIAutomationValuePattern>(UIA_ValuePatternId) }
                 .and_then(|value| unsafe { value.CurrentIsReadOnly() })
@@ -95,7 +101,18 @@ pub(crate) fn pattern(automation: &IUIAutomation, element: &IUIAutomationElement
     }
 }
 
-fn selected(automation: &IUIAutomation, element: &IUIAutomationElement) -> Option<String> {
+fn is_roomy(element: &IUIAutomationElement) -> bool {
+    unsafe { element.CurrentBoundingRectangle() }
+        .is_ok_and(|area| Area { left: area.left, top: area.top, right: area.right, bottom: area.bottom }.is_roomy())
+}
+
+/// 网页里的元素，类名就是它在网页里的类名。
+fn is_stand_in(element: &IUIAutomationElement) -> bool {
+    unsafe { element.CurrentClassName() }.is_ok_and(|classes| common::is_stand_in(&String::from_utf16_lossy(&classes)))
+}
+
+/// 选中的字，和这是不是焦点那一块自己说的。
+fn selected(automation: &IUIAutomation, element: &IUIAutomationElement) -> Option<(String, bool)> {
     let (pattern, own) = pattern(automation, element)?;
     let ranges = unsafe { pattern.GetSelection() }.ok()?;
     let mut text = String::new();
@@ -104,7 +121,7 @@ fn selected(automation: &IUIAutomation, element: &IUIAutomationElement) -> Optio
         text.push_str(&String::from_utf16_lossy(&unsafe { range.GetText(crate::MAX_CHARS as i32 * 2 + 2) }.ok()?));
     }
     // 整个网页说没选中，不代表焦点那一块没选中：有的编辑器自己画选区。
-    (own || !text.trim().is_empty()).then_some(text)
+    (own || !text.trim().is_empty()).then_some((text, own))
 }
 
 /// 每次开一个线程来问，对方卡住也不会拖住我们。

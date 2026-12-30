@@ -684,6 +684,9 @@ impl Desk {
         if has_focus && let Some(sight) = self.sight() {
             sight.hold();
         }
+        if has_focus {
+            keys::earn_focus();
+        }
         show(self.slip(), anchor, has_focus, move |slip| {
             match source {
                 _ if refusal.is_some() => slip.tell(refusal.unwrap_or_default(), false),
@@ -709,6 +712,9 @@ impl Desk {
         if refusal.is_some() {
             return self.fade(BAD_NEWS);
         }
+        if cfg!(windows) && has_focus {
+            self.make_sure_of_keys();
+        }
         if !has_focus {
             let mixed = selected.as_deref().is_some_and(has_chinese);
             self.keys.hold(match (reading, mixed) {
@@ -721,6 +727,23 @@ impl Desk {
         if let Some(text) = selected {
             self.write(Task { source: text, reading, replying_to, reader: Some(reader), ..Task::default() });
         }
+    }
+
+    /// 正好在切换的那一刻松开快捷键，系统还是会不给键盘，字就打进了前面的软件。看一眼，没拿到就再要。
+    fn make_sure_of_keys(&self) {
+        let (slip, turn, now) = (self.slip().clone(), self.turn.load(Ordering::SeqCst), self.turn.clone());
+        thread::spawn(move || {
+            for _ in 0..6 {
+                thread::sleep(Duration::from_millis(30));
+                let ours = Target::foreground().is_none_or(|front| front.kind == Kind::Own);
+                if ours || now.load(Ordering::SeqCst) != turn {
+                    return;
+                }
+                keys::earn_focus();
+                slip.request_keys();
+            }
+            log!("纸条露面了，却没拿到键盘");
+        });
     }
 
     /// 按住了快捷键：打开麦克风，边录边听写。

@@ -50,12 +50,21 @@ pub fn field() -> Field {
         return Field { answered: true, password: true, ..Field::default() };
     }
     let shown = || element.string("AXRole").is_some_and(|role| SHOWN.contains(&role.as_str()));
+    let typing = can_type(&element);
+    // 替别人接按键的输入框说“没选中”，等于没说。
+    let said = selected(&element).filter(|text| !text.is_empty() || !is_stand_in(&element));
     Field {
         answered: true,
-        selected: selected(&element),
+        nothing: typing && said.as_deref() == Some("") && element.frame().is_some_and(|frame| frame.is_roomy()),
+        selected: said,
         password: false,
-        read_only: if can_type(&element) { Some(false) } else { shown().then_some(true) },
+        read_only: if typing { Some(false) } else { shown().then_some(true) },
     }
+}
+
+/// 网页里的元素，浏览器会说它的类名。
+fn is_stand_in(element: &Element) -> bool {
+    crate::common::is_stand_in(&element.strings("AXDOMClassList").join(" "))
 }
 
 fn selected(element: &Element) -> Option<String> {

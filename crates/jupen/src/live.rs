@@ -3,6 +3,7 @@
 //! 不装键盘钩子，也不知道用户按了什么键。只看“多久没动了”，停下来才问一次光标所在的这一段写着什么。
 //! 这个文件只管判断，不碰窗口：看到什么交给 [`Watch::see`]，它说该做什么。
 
+use std::collections::VecDeque;
 use std::sync::mpsc::{self, Receiver, RecvTimeoutError, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -135,7 +136,11 @@ struct Watch {
     done: Option<String>,
     /// 正在给哪一段看英文。
     showing: Option<String>,
+    /// 最近几次刚点进输入框时，里面就有的字。消息发出去以后又原样出现的，是网页画的提示字，不是用户写的。
+    found: VecDeque<String>,
 }
+
+const FOUND: usize = 8;
 
 impl Watch {
     /// 看了一眼。`still`：用户停手了。
@@ -146,6 +151,10 @@ impl Watch {
         };
         if passage.field != self.field {
             let act = self.leave();
+            if let Some(all) = passage.all.as_ref().filter(|all| !all.trim().is_empty() && !self.found.contains(all)) {
+                self.found.truncate(FOUND - 1);
+                self.found.push_front(all.clone());
+            }
             (self.field, self.all, self.text) = (passage.field, passage.all, passage.text);
             return act;
         }
@@ -166,6 +175,10 @@ impl Watch {
             self.text.clone_from(&passage.text);
         }
         self.all.clone_from(&passage.all);
+        if passage.caret_first || self.all.as_ref().is_some_and(|all| self.found.contains(all)) {
+            self.typed = false;
+            return self.away();
+        }
         if self.showing.as_ref() == Some(&passage.text) {
             return Act::Nothing;
         }
@@ -190,7 +203,7 @@ impl Watch {
     /// 离开了这个软件或这个输入框。
     fn leave(&mut self) -> Act {
         let act = self.away();
-        *self = Self { done: self.done.take(), ..Self::default() };
+        *self = Self { done: self.done.take(), found: std::mem::take(&mut self.found), ..Self::default() };
         act
     }
 
@@ -271,6 +284,29 @@ mod tests {
         let mut watch = blank();
         assert!(writes(watch.see(one(DEAR), true)).is_some(), "语音输入一下子出来一整句");
         assert!(writes(watch.see(one("尾款麻烦安排一下"), true)).is_some());
+    }
+
+    #[test]
+    fn a_hint_that_comes_back_after_sending_is_not_your_words() {
+        let hint = |caret_first| {
+            let Look::At(passage) = one("在这里输入消息，按 Enter 发送") else { unreachable!() };
+            Look::At(Passage { caret_first, ..passage })
+        };
+        // 有的浏览器说光标在提示字前面，有的说在后面。
+        for first in [true, false] {
+            let mut watch = Watch::default();
+            watch.see(hint(first), true);
+            assert!(writes(watch.see(one(DEAR), true)).is_some());
+            assert_eq!(watch.see(hint(first), true), Act::Away, "发出去了，英文收起来");
+            assert_eq!(watch.see(hint(first), true), Act::Nothing, "提示字不译");
+            watch.see(Look::Nothing, true);
+            watch.see(one("合同"), true);
+            assert_eq!(watch.see(hint(first), true), Act::Nothing, "切出去再回来也认得");
+            assert!(writes(watch.see(one("合同也麻烦尽快寄给我们"), true)).is_some(), "接着写的照样译");
+        }
+        let mut watch = blank();
+        watch.see(one(DEAR), true);
+        assert_eq!(watch.see(hint(true), true), Act::Away, "第一次见到的提示字，靠光标也认得");
     }
 
     #[test]

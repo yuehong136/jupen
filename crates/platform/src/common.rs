@@ -24,8 +24,15 @@ pub struct Field {
     pub answered: bool,
     /// 软件提供了选区信息。`None` 是没提供，`Some("")` 是没选中。
     pub selected: Option<String>,
+    /// 光标就停在这个输入框里，确定什么都没选中。
+    pub nothing: bool,
     pub password: bool,
     pub read_only: Option<bool>,
+}
+
+/// 网页里的代码编辑器和终端自己画文字和选区，真正拿着焦点的是一个藏起来的输入框。它说“没选中”不算数。
+pub fn is_stand_in(classes: &str) -> bool {
+    ["xterm-helper-textarea", "native-edit-context", "inputarea", "ace_text-input"].iter().any(|name| classes.contains(name))
 }
 
 /// 没法判断选中了什么。
@@ -99,6 +106,13 @@ pub struct Area {
     pub top: i32,
     pub right: i32,
     pub bottom: i32,
+}
+
+impl Area {
+    /// 像个给人写字的地方，不是藏起来只为接按键的。
+    pub fn is_roomy(&self) -> bool {
+        self.right - self.left >= 60 && self.bottom - self.top >= 10
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -179,6 +193,9 @@ pub struct Passage {
     pub text: String,
     /// 整个输入框的文字，用来分清是用户刚写的，还是本来就有、只是点到了这里。太长时没有。
     pub all: Option<String>,
+    /// 有字，光标却停在最前面。刚写完的字，光标在字后面；网页画的提示字（“在这里输入消息”）有的浏览器也当成正文报，
+    /// 光标就总在它前面。
+    pub caret_first: bool,
     /// 输入法还在组字，拼音可能混在文字里。
     pub composing: bool,
     /// 文字在屏幕上的哪里，一行一块。软件不说时是空的。

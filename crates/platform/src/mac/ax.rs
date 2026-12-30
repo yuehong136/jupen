@@ -98,6 +98,14 @@ impl Element {
         list.iter().filter_map(as_type::<AXUIElement>).map(Self).collect()
     }
 
+    /// 一串字，比如网页元素的类名。
+    pub fn strings(&self, name: &str) -> Vec<String> {
+        let Some(list) = self.get(name).ok().and_then(as_type::<CFArray>) else { return Vec::new() };
+        // SAFETY: 数组里都是系统对象，取出来再认是不是文字。
+        let list = unsafe { list.cast_unchecked::<CFType>() };
+        list.iter().filter_map(as_type::<CFString>).map(|text| text.to_string()).collect()
+    }
+
     pub fn range(&self, name: &str) -> Option<CFRange> {
         unpack(self.get(name).ok()?, AXValueType::CFRange)
     }

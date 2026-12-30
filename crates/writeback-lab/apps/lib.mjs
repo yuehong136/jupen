@@ -45,13 +45,13 @@ export const ready = () => fresh().then(() => lab('ready')).catch(e => { console
 
 /** 把测试页和它要用的编辑器拼成一个文件，放进 dir，返回网址。没下载过编辑器就先下载，上网走环境变量里的代理。
  *  分成一百多个文件时，安全软件逐个检查，要等半分钟以上。 */
-export async function page(dir) {
+export async function page(dir, name = 'page.html') {
   if (!existsSync(EDITORS)) await new Promise((ok, no) => execFile(process.execPath, ['--use-env-proxy', join(HERE, 'fetch-editors.mjs')], { encoding: 'utf8' }, (e, out, err) => e ? no(Error('编辑器下载失败。' + err.trim())) : ok()))
   const site = 'https://esm.sh', imports = {}
   for (const [path, code] of Object.entries(JSON.parse(readFileSync(EDITORS, 'utf8'))))
     imports[site + path] = 'data:text/javascript;base64,' + Buffer.from(code.replace(/((?:from|import)\s*\(?\s*")([./][^"\s]+)"/g, (_, head, to) => head + new URL(to, site + path).href + '"')).toString('base64')
   const file = join(dir, 'page.html')
-  writeFileSync(file, readFileSync(join(HERE, 'page.html'), 'utf8').replace(/<script/, () => `<script type="importmap">${JSON.stringify({ imports })}</script>\n<script`))
+  writeFileSync(file, readFileSync(join(HERE, name), 'utf8').replace(/<script/, () => `<script type="importmap">${JSON.stringify({ imports })}</script>\n<script`))
   return pathToFileURL(file).href
 }
 

@@ -1,0 +1,54 @@
+<!doctype html><meta charset=utf-8><title>朱批写回测试</title>
+<style>body{font:16px/1.6 system-ui;margin:12px;height:2400px}.box{border:1px solid #999;padding:4px;min-height:26px;margin:4px 0}
+[data-hint]:empty::before{content:attr(data-hint);color:#999}.is-editor-empty::before{content:attr(data-placeholder);color:#999;float:left;height:0;pointer-events:none}
+.xterm{height:120px;position:relative}.xterm-helpers{position:absolute;top:0}.xterm-helper-textarea{position:absolute;opacity:0;left:-9999em;top:0;width:0;height:0;z-index:-5;overflow:hidden;resize:none}</style>
+<p id=talk tabindex=0>对方说：这批货下周一定要发出去，不然客户要取消订单。</p>
+<div id=place></div>
+<script type=module>
+// 每种情况都“什么都没选”，want 是空的；最后几种是真的选中了，want 是选中的字。
+const HINT = '在这里输入消息，按 Enter 发送', OLD = '昨天的会议纪要已经发到群里了', from = 'https://esm.sh/'
+const place = document.getElementById('place'), talk = document.getElementById('talk')
+const add = html => { const d = document.createElement('div'); d.innerHTML = html; place.append(d); return d.firstElementChild }
+const span = (node, a, b) => getSelection().setBaseAndExtent(node, a, node, b)
+window.cases = {}
+const clear = () => { document.activeElement.blur(); getSelection().removeAllRanges() }
+const one = (name, go, want = null) => { cases[name] = { want, go: async () => { clear(); await go(); await new Promise(r => setTimeout(r, 150)) } } }
+const area = add(`<textarea placeholder="${HINT}"></textarea>`), input = add(`<input placeholder="${HINT}">`)
+one('空文本框，有提示字', () => area.focus()); one('空输入框，有提示字', () => input.focus())
+const ce = add(`<div class=box contenteditable data-hint="${HINT}"></div>`); one('空的可编辑区，提示字是画的', () => ce.focus())
+const real = add(`<div class=box contenteditable><span contenteditable=false style="color:#999">${HINT}</span></div>`); one('空的可编辑区，提示字是真的字', () => real.focus())
+const old = add(`<div class=box contenteditable>${OLD}</div>`); one('可编辑区有旧字，光标在末尾', () => { old.focus(); getSelection().collapse(old.firstChild, OLD.length) })
+const block = add(`<div class=box contenteditable>${OLD}</div>`)
+block.addEventListener('copy', e => { if (getSelection().isCollapsed) { e.clipboardData.setData('text/plain', block.textContent); e.preventDefault() } })
+one('没选中也复制整块的编辑器', () => { block.focus(); getSelection().collapse(block.firstChild, 3) })
+one('选过对方的话，再点进空文本框', () => { span(talk.firstChild, 4, 13); area.focus() })
+one('选过对方的话，再点进空的可编辑区', () => { span(talk.firstChild, 4, 13); ce.focus() })
+const frame = add('<iframe style="height:70px" srcdoc="<textarea id=t></textarea>"></iframe>'); await new Promise(r => setTimeout(r, 300))
+one('选过对方的话，再点进内嵌网页的空文本框', () => { span(talk.firstChild, 4, 13); frame.focus(); frame.contentDocument.getElementById('t').focus() })
+one('焦点不在任何输入框', () => {})
+const [{ Editor }, { default: Kit }, P] = await Promise.all([import(from + '@tiptap/core'), import(from + '@tiptap/starter-kit'), import(from + '@tiptap/extension-placeholder')])
+const pm = new Editor({ element: add('<div class=box></div>'), extensions: [Kit, (P.default ?? P.Placeholder).configure({ placeholder: HINT })] })
+one('空的 ProseMirror，有提示字', () => { pm.commands.clearContent(); pm.view.focus() })
+one('ProseMirror 有旧字，光标在里面', () => { pm.commands.setContent(`<p>${OLD}</p>`); pm.commands.focus(4) })
+const { basicSetup, EditorView } = await import(from + 'codemirror')
+const cm = new EditorView({ doc: `第一行\n${OLD}\n第三行`, extensions: [basicSetup], parent: add('<div class=box></div>') })
+one('CodeMirror，光标在一行字里', () => { cm.focus(); cm.dispatch({ selection: { anchor: 8 } }) })
+const { default: Quill } = await import(from + 'quill'); const q = new Quill(add('<div class=box></div>'), { placeholder: HINT }); one('空的 Quill', () => q.focus())
+const L = await import(from + 'lexical'), LP = await import(from + '@lexical/plain-text?deps=lexical').catch(() => import(from + '@lexical/plain-text'))
+const shell = add(`<div class=box style="position:relative"><div contenteditable id=lx></div><div style="position:absolute;top:4px;color:#999;pointer-events:none">${HINT}</div></div>`), lx = L.createEditor({ onError: console.error })
+lx.setRootElement(shell.firstElementChild); LP.registerPlainText(lx); one('空的 Lexical，有提示字', () => lx.focus())
+const X = await import(from + '@xterm/xterm'), Terminal = X.Terminal ?? X.default.Terminal
+const make = more => { const t = new Terminal({ cols: 70, rows: 5, ...more }); t.open(add('<div></div>')); return t }
+const term = make({}), read = make({ screenReaderMode: true }); window.sent = []; term.onData(d => sent.push(d)); read.onData(d => sent.push(d))
+for (const t of [term, read]) t.write('● 已经改好了登录按钮的颜色\r\n\r\n> \x1b[90mTry "refactor the login page"\x1b[0m\x1b[27D')
+await new Promise(r => setTimeout(r, 300))
+one('网页终端，什么都没打', () => { term.clearSelection(); term.focus() })
+one('网页终端，打过字又发出去了', () => { term.focus(); term.textarea.value = OLD })
+one('网页终端，开着读屏模式', () => { read.clearSelection(); read.focus() })
+one('网页终端，真的选中了输出', () => { term.focus(); term.select(2, 0, 20) }, '已经改好了登录按钮的')
+one('文本框里真的选中了', () => { area.value = OLD; area.focus(); area.setSelectionRange(3, 7) }, OLD.slice(3, 7))
+one('CodeMirror 里真的选中了整行', () => { cm.focus(); cm.dispatch({ selection: { anchor: 4, head: 4 + OLD.length } }) }, OLD)
+one('网页上真的选中了对方的话', () => { talk.focus(); span(talk.firstChild, 4, 13) }, talk.textContent.slice(4, 13))
+one('没选中也复制整块的编辑器，真的选中了', () => { block.focus(); span(block.firstChild, 3, 7) }, OLD.slice(3, 7))
+window.ready = true
+</script>

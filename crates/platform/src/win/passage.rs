@@ -112,9 +112,15 @@ fn read(automation: &IUIAutomation) -> Look {
         let text = words(&range)?;
         let all = unsafe { pattern.DocumentRange().ok()?.GetText(MAX_ALL as i32 + 1) }.ok()?;
         let lines = if text.is_empty() { Vec::new() } else { place::boxes(&range).unwrap_or_default() };
+        let before = unsafe {
+            let before = pattern.DocumentRange().ok()?;
+            before.MoveEndpointByRange(TextPatternRangeEndpoint_End, &caret, TextPatternRangeEndpoint_Start).ok()?;
+            before.GetText(1).ok()?
+        };
         Some(Passage {
             field: place::whole_numbers(unsafe { element.GetRuntimeId() }.ok()?),
             all: (all.len() <= MAX_ALL).then(|| same_form(&String::from_utf16_lossy(&all))),
+            caret_first: !text.is_empty() && before.is_empty(),
             composing: composing(&element).unwrap_or_else(|| candidates_near(&lines)),
             lines,
             text,

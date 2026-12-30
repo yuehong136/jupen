@@ -464,7 +464,7 @@ impl Settings {
             (self.me.as_ref().is_some_and(|me| me.is_visible()), "设置窗口开着"),
             (self.relocating, "正在搬家"),
             (self.proving || !settled, "密钥还没弄好"),
-            (!self.kept.borrow().is_empty(), "有话没写进去"),
+            (!self.kept.is_empty(), "有话没写进去"),
         ];
         all.into_iter().find_map(|(holds, why)| holds.then_some(why))
     }

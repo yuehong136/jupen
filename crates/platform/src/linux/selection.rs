@@ -37,7 +37,9 @@ pub fn field() -> Field {
         return Field { answered: true, password: true, ..Field::default() };
     }
     let Some(can_type) = element.can_type() else { return Field::default() };
-    Field { answered: true, selected: element.selected_text(), password: false, read_only: Some(!can_type) }
+    let selected = element.selected_text();
+    let nothing = can_type && selected.as_deref() == Some("") && element.frame().is_some_and(|frame| frame.is_roomy());
+    Field { answered: true, selected, nothing, password: false, read_only: Some(!can_type) }
 }
 
 /// Alacritty、kitty 这些终端没接无障碍接口，但用鼠标选中的字，X 那边直接要得到。
@@ -46,7 +48,7 @@ fn in_a_plain_terminal() -> Field {
     if !crate::system::target::is_terminal(&app_name(pid)) {
         return Field::default();
     }
-    Field { answered: true, selected: clipboard::picked(&[pid]), password: false, read_only: None }
+    Field { answered: true, selected: clipboard::picked(&[pid]), ..Field::default() }
 }
 
 /// 当前输入框里的全文，去掉了空白，统一了引号，只用来比较。读不到时是 `None`。

@@ -53,6 +53,7 @@ fn read() -> Option<Passage> {
     let range = CFRange { location: start as isize, length: text.encode_utf16().count() as isize };
     Some(Passage {
         field: identity(&element),
+        caret_first: !text.is_empty() && caret.location == 0,
         composing: composing(&element),
         lines: if text.is_empty() { Vec::new() } else { place::boxes(&element, range).unwrap_or_default() },
         all: all.map(|all| same_form(&all)),

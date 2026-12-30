@@ -211,7 +211,7 @@ fn passage(options: &Options) -> Result<Value, String> {
     let mut found = match look {
         Look::Nothing => json!({ "look": "Nothing" }),
         Look::At(p) => json!({
-            "look": "At", "field": p.field, "text": p.text, "whole": p.all.is_some_and(|all| all.trim() == p.text.trim()), "composing": p.composing,
+            "look": "At", "field": p.field, "text": p.text, "whole": p.all.is_some_and(|all| all.trim() == p.text.trim()), "composing": p.composing, "caret_first": p.caret_first,
             "lines": p.lines.iter().map(|a| [a.left, a.top, a.right, a.bottom]).collect::<Vec<_>>(),
         }),
     };

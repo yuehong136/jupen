@@ -49,6 +49,7 @@ fn read() -> Option<Passage> {
     let id = id.finish();
     Some(Passage {
         field: vec![id as i32, (id >> 32) as i32],
+        caret_first: !here.text.is_empty() && element.caret() == Some(0),
         composing: composing(),
         lines: if here.text.is_empty() { Vec::new() } else { place::boxes(&element, here.from, here.to).unwrap_or_default() },
         all: here.whole.then(|| field.whole_text()).flatten().map(|all| same_form(&all)),

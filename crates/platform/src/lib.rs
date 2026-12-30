@@ -113,7 +113,8 @@ pub fn capture(reading: Reading, patience: Duration) -> Option<Capture> {
         }
     }
     // 终端里没选中时，复制键会原样传给里面的程序，变成多余的字符。
-    if result.password || result.target.kind == Kind::Terminal {
+    // 输入框自己说没选中，就不再模拟复制：有的编辑器没选中也给出整行、整块，那不是用户选的。
+    if result.password || field.nothing || result.target.kind == Kind::Terminal {
         return Some(result);
     }
     let copied = if reading == Reading::AskOnly {
@@ -124,6 +125,8 @@ pub fn capture(reading: Reading, patience: Duration) -> Option<Capture> {
         Err(Unclear::CannotCopy)
     };
     match copied {
+        // 说了没选中，却复制到一整行：那是光标所在的行。
+        Ok(Some(text)) if field.selected.is_some() && words::is_whole_line(&text) => {}
         // 密码框复制不出东西，所以复制得到就不是密码框。
         Ok(Some(text)) if !text.trim().is_empty() => result.keep(text, How::Copied),
         // 两边都说没选中才算数。对方没回答时，连是不是密码框都不知道。

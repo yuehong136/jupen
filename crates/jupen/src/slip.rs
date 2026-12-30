@@ -4,6 +4,7 @@ use std::cell::{Cell, RefCell};
 use std::ops::Range;
 use std::rc::Rc;
 use std::sync::Arc;
+use std::time::Instant;
 
 use rune::TextEdit;
 
@@ -11,6 +12,7 @@ use crate::frame::Frame;
 use crate::habits::{Habits, Pair};
 use crate::pen::Trouble;
 use crate::reader::Reader;
+use crate::recent::FRESH;
 use crate::samples::{self, Unfit};
 use crate::setup::{self, AUDIENCES};
 
@@ -297,9 +299,25 @@ pub struct Version {
     marked: bool,
 }
 
-/// 写在纸条上、还没写进去的话。点到别处或断了网，下次打开还在。
-/// 两张纸条共用一份，只放在内存里。
-pub type Kept = Rc<RefCell<String>>;
+/// 写在纸条上、还没写进去的话。点到别处或断了网也不丢，但不会自己冒出来：下次在空白纸条上按 ↑ 才拿回来。
+/// 两张纸条共用一份，只放在内存里，半小时就忘。
+#[derive(Clone, Default)]
+pub struct Kept(Rc<RefCell<Option<(Instant, String)>>>);
+
+impl Kept {
+    fn put(&self, words: String) {
+        self.0.replace(Some((Instant::now(), words)));
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.borrow().as_ref().is_none_or(|(when, _)| when.elapsed() >= FRESH)
+    }
+
+    fn take(&self) -> Option<String> {
+        let empty = self.is_empty();
+        self.0.take().map(|(_, words)| words).filter(|_| !empty)
+    }
+}
 
 pub struct Slip {
     pub phase: Phase,
@@ -375,6 +393,8 @@ pub enum Press {
     Refine,
     /// 好，以后都这样。
     Keep,
+    /// 把上次没写进去的那句拿回来。
+    Recall,
     /// 点到别处去了。
     Leave,
     /// 去解决墨条上说的那件事。
@@ -525,12 +545,19 @@ impl Slip {
         self.phase = Phase::Draft;
     }
 
-    /// 打开空白纸条。上次有话没写进去的，还在，而且整段选中：接着用就按 Enter，不要就直接打新的。
+    /// 打开空白纸条。上次有话没写进去的不放上来：用户多半是来说别的。
     pub fn compose(&mut self) {
         self.clear();
-        let kept = self.kept.take();
-        self.write_on(kept);
-        self.typing.set_selection(0, self.typing.text.len());
+        self.write_on(String::new());
+    }
+
+    /// 纸还空着，上次那句能拿回来。
+    pub fn recalls(&self) -> bool {
+        self.phase == Phase::Composing
+            && self.ear.is_none()
+            && self.typing.text.is_empty()
+            && self.typing.preedit().is_none()
+            && !self.kept.is_empty()
     }
 
     /// 纸条上放着这些字，等用户接着写。
@@ -553,7 +580,7 @@ impl Slip {
             _ => String::new(),
         };
         if !words.is_empty() {
-            self.kept.replace(words);
+            self.kept.put(words);
         }
         self.phase = Phase::Hidden;
     }
@@ -572,7 +599,7 @@ impl Slip {
             self.aside = Some(Aside::Trouble(why));
             return Todo::Nothing;
         }
-        self.kept.replace(words);
+        self.kept.put(words);
         self.tell(t!("trouble.kept", why = why.say(), key = setup::now().hotkey), false);
         Todo::Stuck
     }
@@ -742,7 +769,7 @@ impl Slip {
         })
     }
 
-    /// 纸上已经打的字。上次留下的话还整段选着，说的就是新的，和打字一样把它换掉。
+    /// 纸上已经打的字。整段选着时，说的就是新的，和打字一样把它换掉。
     fn typed(&self) -> &str {
         let text = &self.typing.text;
         if !text.is_empty() && self.typing.selected() == *text { "" } else { text.trim() }
@@ -1029,6 +1056,11 @@ impl Slip {
                 Todo::Swapped { chinese: guess.source.clone(), chosen, english: self.english.clone() }
             }
             (Press::Guess(index), Phase::Ready) if self.mending() == Some(index) => self.mend(),
+            (Press::Recall, _) if self.recalls() => {
+                let words = self.kept.take().unwrap_or_default();
+                self.write_on(words);
+                Todo::Nothing
+            }
             (Press::Keep, _) if self.offering() => {
                 self.aside = None;
                 Todo::Keep
@@ -1318,7 +1350,10 @@ mod tests {
         s.typing.text = "尾款这两天安排一下".into();
         s.leave();
         s.compose();
-        assert_eq!((s.typing.text.as_str(), s.typing.selected()), ("尾款这两天安排一下", "尾款这两天安排一下"), "还在，直接打字就换掉");
+        assert_eq!(s.typing.text, "", "纸是空的，来说别的就直接打");
+        assert!(s.recalls());
+        s.press(Press::Recall);
+        assert_eq!((s.typing.text.as_str(), s.recalls()), ("尾款这两天安排一下", false), "按 ↑ 拿回来");
 
         // 断了网：字回到纸上，再按一次 Enter 就是重试。
         assert!(matches!(s.press(Press::Enter), Todo::Translate(_)));
@@ -1326,22 +1361,27 @@ mod tests {
         assert_eq!((s.phase.clone(), s.typing.text.as_str(), s.enter_label()), (Phase::Composing, "尾款这两天安排一下", Some("再试一次")));
         assert!(matches!(s.press(Press::Enter), Todo::Translate(Task { source, .. }) if source == "尾款这两天安排一下"));
 
-        // 正在写英文时点到别处，中文也留着。
+        // 正在写英文时点到别处，中文也留着。纸上已经有字了，就不换掉它。
         s.leave();
         s.compose();
+        s.typing.text = "合同".into();
+        s.press(Press::Recall);
+        assert_eq!(s.typing.text, "合同");
+        s.typing.text.clear();
+        s.press(Press::Recall);
         assert_eq!(s.typing.text, "尾款这两天安排一下");
         // 按 Esc 是不要了，写进去了也不用再留。
         s.press(Press::Escape);
         s.leave();
         s.compose();
-        assert_eq!(s.typing.text, "");
+        assert!(!s.recalls());
         s.typing.text = "好的".into();
         s.press(Press::Enter);
         s.take(Step::Final("OK".into()));
         s.press(Press::Enter);
         s.leave();
         s.compose();
-        assert_eq!(s.typing.text, "");
+        assert!(!s.recalls());
     }
 
     #[test]
@@ -1352,9 +1392,8 @@ mod tests {
         s.hear(Voice::Words("报价下周三给你".into()));
         s.hear(Voice::Failed(Trouble::Offline));
         assert_eq!((s.phase.clone(), s.typing.text.as_str()), (Phase::Composing, "报价下周三给你"));
-        // 留下的话还选着时，再说一段就是换成新的。
-        s.leave();
-        s.compose();
+        // 整段选着时，再说一段就是换成新的。
+        s.typing.set_selection(0, s.typing.text.len());
         s.hear(Voice::Start);
         let Todo::Translate(task) = s.hear(Voice::Done("明天见".into())) else { panic!() };
         assert_eq!(task.source, "明天见");
@@ -1379,6 +1418,7 @@ mod tests {
         over.hear(Voice::Done("可以，周四吧".into()));
         assert_eq!(over.take(Step::Failed(Trouble::Offline)), Todo::Stuck);
         blank.compose();
+        blank.press(Press::Recall);
         assert_eq!(blank.typing.text, "可以，周四吧");
     }
 
@@ -1424,7 +1464,8 @@ mod tests {
         s.typing.text = "写到一半".into();
         assert_eq!((s.fix(), s.press(Press::Fix)), (Some(t!("remedy.allow")), Todo::Allow));
         s.compose();
-        assert_eq!(s.typing.text, "写到一半", "去系统设置点一下，写的字还在");
+        s.press(Press::Recall);
+        assert_eq!(s.typing.text, "写到一半", "去系统设置点一下，写的字还拿得回来");
     }
 
     #[test]

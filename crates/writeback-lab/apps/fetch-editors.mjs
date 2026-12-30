@@ -17,6 +17,6 @@ async function get(path) {
   const uses = [...files[path].matchAll(/(?:from|import)\s*\(?\s*"([./][^"\s]+)"/g)].map(m => new URL(m[1], site + path)).filter(u => u.origin === site)
   await Promise.all(uses.map(u => get(u.pathname + u.search)))
 }
-await Promise.all(['@tiptap/core', '@tiptap/starter-kit', 'quill', 'lexical', '@lexical/plain-text', '@lexical/history', 'codemirror'].map(name => get('/' + name)))
+await Promise.all(['@tiptap/core', '@tiptap/starter-kit', 'quill', 'lexical', '@lexical/plain-text', '@lexical/history', 'codemirror', '@tiptap/extension-placeholder', '@xterm/xterm'].map(name => get('/' + name)))
 mkdirSync(dirname(EDITORS), { recursive: true }); writeFileSync(EDITORS, JSON.stringify(files))
 console.log(`下载了 ${Object.keys(files).length} 个文件`)

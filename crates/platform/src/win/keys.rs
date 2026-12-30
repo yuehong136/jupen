@@ -5,10 +5,10 @@ use std::time::{Duration, Instant};
 
 use windows::Win32::UI::Input::KeyboardAndMouse::{
     GetAsyncKeyState, GetKeyboardLayout, INPUT, INPUT_0, INPUT_KEYBOARD, KEYBD_EVENT_FLAGS, KEYBDINPUT, KEYEVENTF_EXTENDEDKEY,
-    KEYEVENTF_KEYUP, MAPVK_VK_TO_VSC, MapVirtualKeyExW, SendInput, VIRTUAL_KEY, VK_CONTROL, VK_INSERT, VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT,
-    VK_TAB, VK_V,
+    KEYEVENTF_KEYUP, MAPVK_VK_TO_VSC, MOD_ALT, MOD_CONTROL, MOD_NOREPEAT, MOD_SHIFT, MOD_WIN, MapVirtualKeyExW, RegisterHotKey, SendInput,
+    UnregisterHotKey, VIRTUAL_KEY, VK_CONTROL, VK_INSERT, VK_LWIN, VK_MENU, VK_RWIN, VK_SHIFT, VK_TAB, VK_V,
 };
-use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId};
+use windows::Win32::UI::WindowsAndMessaging::{GetForegroundWindow, GetWindowThreadProcessId, MSG, PM_REMOVE, PeekMessageW, WM_HOTKEY};
 
 /// 我们自己发的按键都带这个标记，以后监听键盘时好认出来。
 pub const OURS: usize = 0x5A48_5550;
@@ -90,6 +90,37 @@ pub fn paste_in_terminal() -> bool {
 /// 桌面是不是只把按键交给有焦点的窗口。是的话，纸条要自己拿着焦点，占不了别的软件里的 Enter 和数字键。
 pub fn only_to_focus() -> bool {
     false
+}
+
+/// 系统只许刚收到过按键的程序把自己的窗口切到前面。快捷键归我们，可松开它的那几下又给了前面的软件，资格就没了，
+/// 纸条会露面却拿不到键盘。所以先把没人用的键注册成自己的，按一下，由自己收到。
+pub fn earn_focus() -> bool {
+    const ID: i32 = 0x4A50;
+    const WAIT: Duration = Duration::from_millis(20);
+    // 按着的修饰键要对得上才收得到。用户可能正好在这一刻松开，所以多试一次。
+    (0..2).any(|_| {
+        let mut held = MOD_NOREPEAT;
+        for (keys, modifier) in
+            [(&[VK_MENU][..], MOD_ALT), (&[VK_CONTROL], MOD_CONTROL), (&[VK_SHIFT], MOD_SHIFT), (&[VK_LWIN, VK_RWIN], MOD_WIN)]
+        {
+            if keys.iter().any(|key| down(*key)) {
+                held |= modifier;
+            }
+        }
+        if unsafe { RegisterHotKey(None, ID, held, u32::from(UNASSIGNED.0)) }.is_err() {
+            return false;
+        }
+        send(&[event(UNASSIGNED, false), event(UNASSIGNED, true)]);
+        let (began, mut message, mut heard) = (Instant::now(), MSG::default(), false);
+        while !heard && began.elapsed() < WAIT {
+            heard = unsafe { PeekMessageW(&mut message, None, WM_HOTKEY, WM_HOTKEY, PM_REMOVE) }.as_bool();
+            if !heard {
+                thread::sleep(Duration::from_millis(1));
+            }
+        }
+        let _ = unsafe { UnregisterHotKey(None, ID) };
+        heard
+    })
 }
 
 /// 等用户松开 Tab。不等的话，我们按下的 Ctrl 会和它凑成切换标签页。

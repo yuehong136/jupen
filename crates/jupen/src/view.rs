@@ -277,6 +277,14 @@ fn line(s: &Slip, ink: &Ink) -> El {
         .label(t!("slip.typing"))
         .on_edit(|s: &mut Slip| &mut s.typing)
         .on_submit(|s: &mut Slip, _| (s.act)(Press::Enter))
+        // 和终端、聊天软件一样：空着时按 ↑ 是上一句。纸上有字时，↑ 是移光标。
+        .on_key_preview(|s: &mut Slip, event, _| {
+            let recalls = event.key == Key::Up && s.recalls();
+            if recalls {
+                (s.act)(Press::Recall);
+            }
+            recalls
+        })
 }
 
 /// 朱批问的一句，和几个答案。按数字或点一下。
@@ -451,7 +459,9 @@ fn more(s: &Slip) -> Option<(&'static str, &'static str, Press)> {
         && s.question.is_none()
         && setup::refines()
         && matches!(s.aside, None | Some(Aside::Checked(_)));
-    if s.offering() {
+    if s.recalls() {
+        Some((t!("slip.recall"), "↑", Press::Recall))
+    } else if s.offering() {
         Some((t!("slip.keep"), "0", Press::Keep))
     } else if s.mixed() {
         Some((t!("slip.write_instead"), "Tab", Press::Reader))
@@ -765,6 +775,31 @@ mod tests {
         runtime.pointer_up(x, y);
         runtime.frame(0.2);
         assert_eq!(*heard.borrow(), [Press::Reader, Press::Reader]);
+    }
+
+    #[test]
+    fn up_brings_back_the_last_words_only_while_the_paper_is_blank() {
+        let up = || KeyEvent { key: Key::Up, mods: Mods::default() };
+        let (mut runtime, heard) = open(Slip::compose);
+        runtime.key(up());
+        runtime.frame(0.1);
+        assert!(runtime.find(t!("slip.recall")).is_none() && heard.borrow().is_empty(), "没有上一句，就不提");
+        runtime.state.typing.text = "尾款这两天安排一下".into();
+        runtime.state.leave();
+        runtime.state.compose();
+        runtime.invalidate();
+        runtime.frame(0.2);
+        assert!(runtime.find(t!("slip.recall")).is_some());
+        runtime.key(up());
+        runtime.frame(0.3);
+        assert_eq!(*heard.borrow(), [Press::Recall]);
+        runtime.ime(Ime::Commit("合同".into()));
+        runtime.frame(0.4);
+        runtime.key(up());
+        runtime.frame(0.5);
+        assert_eq!(runtime.state.typing.text, "合同");
+        assert_eq!(*heard.borrow(), [Press::Recall], "打了字，↑ 照样移光标");
+        assert!(runtime.find(t!("slip.recall")).is_none(), "也不再提");
     }
 
     #[test]

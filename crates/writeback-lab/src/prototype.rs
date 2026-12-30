@@ -20,7 +20,7 @@ use windows::Win32::System::JobObjects::{
 };
 use windows::Win32::System::ProcessStatus::{GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS_EX};
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    VIRTUAL_KEY, VK_DOWN, VK_E, VK_ESCAPE, VK_LEFT, VK_MENU, VK_RETURN, VK_SHIFT, VK_SPACE, VK_TAB,
+    VIRTUAL_KEY, VK_DOWN, VK_E, VK_ESCAPE, VK_LEFT, VK_MENU, VK_RETURN, VK_SHIFT, VK_SPACE, VK_TAB, VK_UP,
 };
 use windows::Win32::UI::WindowsAndMessaging::{SWP_NOZORDER, SetWindowPos};
 
@@ -663,6 +663,37 @@ impl Walk {
         Ok(())
     }
 
+    /// 纸总是空的：上次没写进去的话不会自己冒出来，按 ↑ 才拿回来。
+    fn blank(&mut self, shot: impl Fn(&Self, &str) -> Result<(), String>) -> Result<(), String> {
+        let write = |walk: &Self| {
+            walk.tap(VK_RETURN)?;
+            Ok::<_, String>(walk.prototype.hear("原文：", Duration::from_secs(2)).unwrap_or_else(|_| "（什么都没有）".into()))
+        };
+        self.reset("")?;
+        self.summon()?;
+        thread::sleep(Duration::from_millis(100));
+        self.pinyin(&["nihao"])?;
+        // 点到别处去了。
+        stage::bring_to_front(self.lab.top)?;
+        thread::sleep(Duration::from_millis(300));
+        self.summon()?;
+        thread::sleep(Duration::from_millis(300));
+        shot(self, "blank-again")?;
+        self.pinyin(&["mingtian"])?;
+        let heard = write(self)?;
+        self.say(heard == "明天", &format!("上次没写进去的不冒出来，直接打新的：{heard}"));
+        self.tap(VK_ESCAPE)?;
+        thread::sleep(Duration::from_millis(300));
+        self.summon()?;
+        thread::sleep(Duration::from_millis(100));
+        self.tap(VK_UP)?;
+        thread::sleep(Duration::from_millis(200));
+        shot(self, "blank-back")?;
+        let heard = write(self)?;
+        self.say(heard == "你好", &format!("按 ↑ 拿回上次那句：{heard}"));
+        self.tap(VK_ESCAPE)
+    }
+
     /// 用微软拼音打几个词，每个词按空格选第一个。
     fn pinyin(&self, words: &[&str]) -> Result<(), String> {
         for word in words {
@@ -906,6 +937,9 @@ pub fn walk(path: &str, kind: &str, part: Option<&str>, rounds: usize, lead: Dur
     }
     if wants("type") {
         walk.typing(rounds, lead, shot)?;
+    }
+    if wants("blank") {
+        walk.blank(shot)?;
     }
     if wants("talk") {
         walk.talk(shot)?;
