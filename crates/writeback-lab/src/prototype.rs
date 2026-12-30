@@ -649,7 +649,7 @@ impl Walk {
 
         // 电脑太忙时，走查自己也会被卡住，多余的 Enter 按下去已经过了保护的时间，漏过去是应该的。这样的一遍不算，重来。
         for _ in 0..4 {
-            if self.from_blank()? {
+            if self.write_from_blank()? {
                 return Ok(());
             }
         }
@@ -658,7 +658,7 @@ impl Walk {
     }
 
     /// 从空白纸条写一次：光标在最前面，英文应该出现在那里，多按的 Enter 不能漏过去。Enter 按晚了就说这一遍不算。
-    fn from_blank(&mut self) -> Result<bool, String> {
+    fn write_from_blank(&mut self) -> Result<bool, String> {
         self.reset("")?;
         self.summon()?;
         thread::sleep(Duration::from_millis(60));
