@@ -91,6 +91,18 @@ function Find-Named($window, [string]$name) { $window.FindAll($T::Descendants, [
 function Test-Free([uint32]$key, [uint32]$mods = 1) { $free = [Z.U]::RegisterHotKey([IntPtr]::Zero, 77, $mods, $key); if ($free) { [void][Z.U]::UnregisterHotKey([IntPtr]::Zero, 77) }; $free }
 function Find-Window { $root.FindAll($T::Children, (Where-Is $A::ProcessIdProperty $p.Id)) | Where-Object { $_.Current.Name -in '朱批', 'Jupen' -and !$_.Current.IsOffscreen -and $_.Current.BoundingRectangle.Height -gt 300 } | Select-Object -First 1 }
 
+# 任务栏按钮上有没有那一笔红：默认图标是蓝白的。给了 -Shot 就把按钮存下来看。
+function Test-Feather([string]$save) {
+  $bar = $root.FindFirst($T::Children, (Where-Is $A::ClassNameProperty 'Shell_TrayWnd'))
+  $b = $bar.FindAll($T::Descendants, (Where-Is $A::ControlTypeProperty ([System.Windows.Automation.ControlType]::Button))) | Where-Object { $_.Current.AutomationId -match [regex]::Escape((Split-Path $App -Leaf)) + '|jupen\.test' } | Select-Object -First 1
+  if (!$b) { return $false }
+  $r = $b.Current.BoundingRectangle; $image = [System.Drawing.Bitmap]::new([int]$r.Width, [int]$r.Height)
+  [System.Drawing.Graphics]::FromImage($image).CopyFromScreen([int]$r.X, [int]$r.Y, 0, 0, $image.Size)
+  if ($Shot) { $image.Save($save) }
+  $red = 0; for ($x = 0; $x -lt $image.Width; $x++) { for ($y = 0; $y -lt $image.Height; $y++) { $c = $image.GetPixel($x, $y); if ($c.R -gt 190 -and $c.G -lt 100 -and $c.B -lt 90) { $red++ } } }
+  $red -gt 10
+}
+
 if ((Get-Item $run).GetValueNames() -contains $entry) { throw "启动项里已经有 $entry，先看看是谁留下的" }
 $mouse = [System.Drawing.Point]::Empty; [void][Z.U]::GetCursorPos([ref]$mouse)
 $App = (Resolve-Path $App).Path
@@ -109,6 +121,7 @@ try {
   Click $icon
   $window = Wait-For { Find-Window } 6000
   Say ($null -ne $window) '左键点图标，打开设置窗口'
+  Say ([bool](Wait-For { Test-Feather "$Shot-bar.png" } 5000)) '任务栏上是朱批的羽毛，不是默认图标'
   if (!$window) { $root.FindAll($T::Children, (Where-Is $A::ProcessIdProperty $p.Id)) | ForEach-Object { "      它的窗口：$($_.Current.Name) $($_.Current.ClassName) $($_.Current.BoundingRectangle) 隐藏 $($_.Current.IsOffscreen)" }; Get-Content "$env:TEMP\jupen-tray.txt" -Encoding utf8; throw '后面的都要用这个窗口，先停' }
   Say ([bool](Wait-For { $A::FocusedElement.Current.Name -eq '说一句，改设置' } 3000)) '窗口一出来，光标就在最下面的框里'
   $switch = Wait-For { $window.FindAll($T::Descendants, [System.Windows.Automation.Condition]::TrueCondition) | Where-Object { $_.Current.Name -like '开机*' } | Select-Object -First 1 }
@@ -178,6 +191,7 @@ try {
   Say ([bool](Wait-For { !(Test-Free $key) })) '再点一次，快捷键又占上了'
   Pick '设置'
   Say ([bool](Wait-For { Find-Window } 6000)) '点「设置」，窗口又打开了'
+  Say ([bool](Wait-For { Test-Feather "$Shot-again.png" } 5000)) '关掉再打开，任务栏上还是朱批的羽毛'
   Pick '退出'
   Say ($p.WaitForExit(5000)) '点「退出」，程序结束了'
   Say ([bool](Wait-For { !(Find-Icon) })) '图标也没了'
