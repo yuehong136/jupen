@@ -71,8 +71,8 @@ impl Session {
             },
             PATIENCE,
         )?;
-        let Some(Value::Str(handle)) = made.get("session_handle").cloned() else { return None };
-        let handle = ObjectPath::try_from(handle).ok()?;
+        let Some(Value::Str(handle)) = made.get("session_handle") else { return None };
+        let handle = ObjectPath::try_from(handle.clone()).ok()?;
         let kept = receipt().and_then(|path| fs::read_to_string(path).ok());
         request(
             &bus,

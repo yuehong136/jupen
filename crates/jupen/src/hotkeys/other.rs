@@ -115,8 +115,13 @@ impl Keys {
                     if let Some((since, talking @ false)) = &mut pressing
                         && since.elapsed() >= HOLD
                     {
-                        *talking = true;
-                        (self.tell)(Heard::Held);
+                        if self.already_up() {
+                            pressing = None;
+                            (self.tell)(Heard::Tapped);
+                        } else {
+                            *talking = true;
+                            (self.tell)(Heard::Held);
+                        }
                     }
                     let now = if platform::keys::only_to_focus() { front } else { platform::passage::front() };
                     if now != front {
@@ -127,6 +132,13 @@ impl Keys {
                 Err(RecvTimeoutError::Disconnected) => return,
             }
         }
+    }
+
+    /// 其实已经松开了，只是消息还没到。第一次画纸条很慢时，松开的消息会排在后面，不能当成按住说话。
+    /// Wayland 上问不到；快捷键里没有 Ctrl、Alt、Shift 时也看不出来。Mac 上远程按的键可能不算数，不问。
+    fn already_up(&self) -> bool {
+        let telling = self.bound.is_some_and(|combo| combo.ctrl || combo.alt || combo.shift);
+        cfg!(target_os = "linux") && telling && !platform::keys::only_to_focus() && platform::keys::wait_released(Duration::ZERO)
     }
 
     fn bind(&mut self, wanted: Combo) {

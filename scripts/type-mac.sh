@@ -93,7 +93,10 @@ slip() {
   name=$1 log="$out/$1.log"
   : >"$log"
   "$app" --demo --tray >>"$log" 2>&1 & it=$!
-  sleep 5
+  # 机器忙的时候启动要好几秒，没准备好就按，字会打进后面那个窗口。
+  for _ in $(seq 60); do grep -aq '准备好了' "$log" && break; sleep 0.5; done
+  say "$name $(grep -ao '启动用了.*' "$log" | head -1)"
+  sleep 2
   for time in 1 2; do
     before=$(wc -l <"$log")
     osascript -e 'tell application "System Events" to set frontmost of process "plain" to true'; sleep 1

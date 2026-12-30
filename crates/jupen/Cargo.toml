@@ -2,6 +2,7 @@
 name = "jupen"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 publish.workspace = true
@@ -14,7 +15,7 @@ snap = ["rune/devtools"]
 [dependencies]
 # Rune 还没有版本号，按提交锁定。这是 opencode 在用的那个提交，中文输入法的修复都在里面。
 # 只开用得到的功能：视频、终端、拼写检查、开发者工具这些都不带。
-rune = { git = "https://github.com/anomalyco/rune", rev = "591bc516d500b169855c176a50eab40f38c11dec", default-features = false, features = [
+rune = { git = "https://github.com/anomalyco/rune", rev = "0fd8df2c22868b647138cae634ff9f9911ac6344", default-features = false, features = [
   "accessibility",
   "autohint",
   "cpu-boot",
@@ -34,9 +35,9 @@ rune = { git = "https://github.com/anomalyco/rune", rev = "591bc516d500b169855c1
 ] }
 platform = { path = "../platform" }
 # 界面文字。编译时查键名，运行时不解析。
-rune-i18n = { git = "https://github.com/anomalyco/rune", rev = "591bc516d500b169855c176a50eab40f38c11dec" }
+rune-i18n = { git = "https://github.com/anomalyco/rune", rev = "0fd8df2c22868b647138cae634ff9f9911ac6344" }
 # 系统通知。
-rune-notify = { git = "https://github.com/anomalyco/rune", rev = "591bc516d500b169855c176a50eab40f38c11dec" }
+rune-notify = { git = "https://github.com/anomalyco/rune", rev = "0fd8df2c22868b647138cae634ff9f9911ac6344" }
 serde_json = "1"
 # 证书用系统的，公司网络自己签的证书也能认。
 # 语音走的是长连接，ureq 不支持，所以单独用一个。加密和证书与 ureq 是同一套。
@@ -48,8 +49,9 @@ tungstenite = { version = "0.30", default-features = false, features = ["handsha
 ureq = { version = "3.6", default-features = false, features = ["json", "platform-verifier", "rustls", "win-system-proxy"] }
 
 [target.'cfg(windows)'.dependencies]
+rune = { git = "https://github.com/anomalyco/rune", rev = "0fd8df2c22868b647138cae634ff9f9911ac6344", default-features = false, features = ["dx12-backend"] }
 # 安装、登记和卸载。自动更新没用它的：那一套要有微软认的代码签名证书才肯换。
-rune-update = { git = "https://github.com/anomalyco/rune", rev = "591bc516d500b169855c176a50eab40f38c11dec", default-features = false, features = ["win-install"] }
+rune-update = { git = "https://github.com/anomalyco/rune", rev = "0fd8df2c22868b647138cae634ff9f9911ac6344", default-features = false, features = ["win-install"] }
 windows.workspace = true
 winreg = "0.56"
 
@@ -58,20 +60,20 @@ libc = "0.2"
 
 [target.'cfg(target_os = "linux")'.dependencies]
 # 不开 x11 就只认 Wayland；密钥环、门户都走 dbus。
-rune = { git = "https://github.com/anomalyco/rune", rev = "591bc516d500b169855c176a50eab40f38c11dec", default-features = false, features = ["dbus", "x11"] }
+rune = { git = "https://github.com/anomalyco/rune", rev = "0fd8df2c22868b647138cae634ff9f9911ac6344", default-features = false, features = ["dbus", "kde-blur", "x11"] }
 
 [target.'cfg(target_os = "macos")'.dependencies]
 # 直接用 Metal，不绕 wgpu。
-rune = { git = "https://github.com/anomalyco/rune", rev = "591bc516d500b169855c176a50eab40f38c11dec", default-features = false, features = ["metal-backend"] }
+rune = { git = "https://github.com/anomalyco/rune", rev = "0fd8df2c22868b647138cae634ff9f9911ac6344", default-features = false, features = ["aat", "metal-backend"] }
 # 换新版时，把钥匙串里的密钥交给新版。
 security-framework = "3.7"
 
 [dev-dependencies]
-rune = { git = "https://github.com/anomalyco/rune", rev = "591bc516d500b169855c176a50eab40f38c11dec", default-features = false, features = ["headless"] }
+rune = { git = "https://github.com/anomalyco/rune", rev = "0fd8df2c22868b647138cae634ff9f9911ac6344", default-features = false, features = ["headless"] }
 
 [build-dependencies]
-rune-i18n = { git = "https://github.com/anomalyco/rune", rev = "591bc516d500b169855c176a50eab40f38c11dec", default-features = false, features = ["codegen"] }
-rune-update = { git = "https://github.com/anomalyco/rune", rev = "591bc516d500b169855c176a50eab40f38c11dec", default-features = false, features = ["win-resources"] }
+rune-i18n = { git = "https://github.com/anomalyco/rune", rev = "0fd8df2c22868b647138cae634ff9f9911ac6344", default-features = false, features = ["codegen"] }
+rune-update = { git = "https://github.com/anomalyco/rune", rev = "0fd8df2c22868b647138cae634ff9f9911ac6344", default-features = false, features = ["win-resources"] }
 
 [lints]
 workspace = true

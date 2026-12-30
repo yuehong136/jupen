@@ -1,0 +1,43 @@
+name: Look on Windows
+
+# Drives real windows and real browsers, so nobody has to give up their keyboard for it.
+on:
+  push:
+    branches: [main]
+    paths: [Cargo.lock, "crates/platform/src/win/**", "crates/writeback-lab/**", scripts/look-windows.sh, .github/workflows/windows.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  look:
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [slip, browsers]
+    runs-on: windows-2025
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+      - name: Install Rust
+        run: rustup toolchain install stable --profile minimal
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+        with:
+          shared-key: look-windows
+      - name: Build
+        run: cargo build --locked -p jupen -p writeback-lab
+      - name: Look
+        run: sh scripts/look-windows.sh ${{ matrix.part }} look
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: look-windows-${{ matrix.part }}
+          path: look
+          retention-days: 7

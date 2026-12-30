@@ -1436,6 +1436,21 @@ mod tests {
         }
     }
 
+    #[test]
+    fn a_window_left_open_rests() {
+        for begin in [had_a_key as fn(&mut Settings), |s: &mut Settings| s.found(None)] {
+            let (mut runtime, _) = open(begin);
+            runtime.update(shown);
+            for _ in 0..200 {
+                runtime.frame(0.025);
+            }
+            let drawn = (0..400).filter(|_| runtime.frame(0.025)).count();
+            assert!(!runtime.animating(), "{:?}", runtime.animating_reasons());
+            // 十秒里只有光标在闪，一秒两下。
+            assert!(drawn <= 24, "十秒画了 {drawn} 次");
+        }
+    }
+
     fn say(runtime: &mut Runtime<Settings>, words: &str, now: f64) {
         runtime.update(|s, _| s.saying.words = TextEdit::new(words));
         runtime.frame(now);

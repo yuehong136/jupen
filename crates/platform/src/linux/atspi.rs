@@ -237,7 +237,7 @@ impl Element {
     /// 装着它的那个控件，和装在它里面的那些。
     pub fn outer(&self) -> Option<Self> {
         let outer: Value = bus()?.get_property(&self.program, &self.path, NODE, "Parent", PATIENCE).ok()?;
-        let Value::Struct(outer) = outer else { return None };
+        let Value::Struct(outer) = &outer else { return None };
         let [Value::Str(program), Value::ObjectPath(path)] = outer.as_slice() else { return None };
         Some(Self { program: program.clone(), path: path.as_str().to_owned() }).filter(|outer| !outer.path.ends_with("/null"))
     }

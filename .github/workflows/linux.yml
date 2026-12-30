@@ -1,0 +1,36 @@
+name: Look on Linux
+
+# Opens the app and a few real windows on a virtual screen, and attaches screenshots to the run.
+on:
+  push:
+    branches: [main]
+    paths: [Cargo.lock, "crates/jupen/src/**", "crates/platform/src/linux/**", scripts/look-linux.py, .github/workflows/linux.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  look:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Install Rust
+        run: rustup toolchain install stable --profile minimal
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2
+      - name: Build
+        run: |
+          cargo build --locked -p jupen
+          cargo build --locked -p platform --example try
+      - name: Look
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -qq --no-install-recommends xvfb xauth openbox xdotool xclip python3-gi gir1.2-gtk-3.0 at-spi2-core dbus fonts-noto-cjk libxkbcommon-x11-0 libxcb-xinput0 mesa-vulkan-drivers libegl1 libgl1-mesa-dri > /dev/null
+          xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- /usr/bin/python3 scripts/look-linux.py target/debug/jupen target/debug/examples/try look
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: look-linux
+          path: look
+          retention-days: 7

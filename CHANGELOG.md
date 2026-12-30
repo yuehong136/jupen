@@ -12,6 +12,11 @@ What changed in each version, in English and then in Chinese. Both go on the rel
 - The gray hint in an empty text box is no longer taken for something you wrote. When it is a suggestion in Chinese, as Claude and Codex show, the slip offers it and `↑` uses it
 - The taskbar on Windows shows Jupen’s own icon while settings is open
 - The settings window can be resized
+- On a Mac, the input method connects the moment the slip opens, and what you are still composing is kept when it finishes early
+- The microphone also opens on sound cards that insist on their own buffer size
+- On Linux without a graphics driver, the slip could not be drawn but still took `Enter` and `Esc`. Now it lets go of the keys and says what to install
+- On Linux with X11, the empty slip closed itself about a second after it opened, so what you typed went nowhere. It now stays open
+- On Linux, a quick press of `Alt E` right after starting is no longer taken for holding it to talk
 
 ### 中文
 
@@ -21,6 +26,11 @@ What changed in each version, in English and then in Chinese. Both go on the rel
 - 输入框里的灰色提示字，不再当成你写的。如果是 Claude、Codex 给的中文建议，纸条会问你用不用，按 `↑` 就用
 - Windows 上打开设置时，任务栏显示朱批自己的图标
 - 设置窗口可以调大小
+- Mac 上纸条一打开就接上输入法；输入法提前收尾时，正在拼的字会留下，不再丢掉
+- 有的声卡只认自己的缓冲大小，现在也能录音
+- Linux 上没有显卡驱动时，纸条画不出来，却还占着 `Enter` 和 `Esc`。现在会马上还回去，并告诉你要装什么
+- Linux 的 X11 上，空白纸条打开约一秒就自己收走，打的字也没了。现在会一直开着
+- Linux 上刚启动就点一下 `Alt E`，不再被当成按住说话
 
 ## 0.1.5
 

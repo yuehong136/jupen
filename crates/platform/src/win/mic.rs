@@ -94,10 +94,15 @@ fn record(stop: &AtomicBool, ready: &Sender<Result<(), Trouble>>, mut hear: impl
     };
     unsafe {
         let devices: IMMDeviceEnumerator = CoCreateInstance(&MMDeviceEnumerator, None, CLSCTX_ALL)?;
-        let client: IAudioClient = devices.GetDefaultAudioEndpoint(eCapture, eConsole)?.Activate(CLSCTX_ALL, None)?;
+        let device = devices.GetDefaultAudioEndpoint(eCapture, eConsole)?;
         let flags = AUDCLNT_STREAMFLAGS_EVENTCALLBACK | AUDCLNT_STREAMFLAGS_AUTOCONVERTPCM | AUDCLNT_STREAMFLAGS_SRC_DEFAULT_QUALITY;
-        // 单位是 100 纳秒：留 0.2 秒的缓冲，电脑忙时也不丢声音。
-        client.Initialize(AUDCLNT_SHAREMODE_SHARED, flags, 2_000_000, 0, &format, None)?;
+        let open = |buffer| -> windows::core::Result<IAudioClient> {
+            let client: IAudioClient = device.Activate(CLSCTX_ALL, None)?;
+            client.Initialize(AUDCLNT_SHAREMODE_SHARED, flags, buffer, 0, &format, None)?;
+            Ok(client)
+        };
+        // 单位是 100 纳秒：留 0.2 秒的缓冲，电脑忙时也不丢声音。有的声卡不接受，就用它自己的默认值。
+        let client = open(2_000_000).or_else(|_| open(0))?;
         let filled = Event(CreateEventW(None, false, false, None)?);
         client.SetEventHandle(filled.0)?;
         let capture: IAudioCaptureClient = client.GetService()?;

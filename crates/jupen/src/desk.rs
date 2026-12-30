@@ -81,6 +81,8 @@ pub enum Event {
     /// 第几次打开时、纸条上有几个数字键管用。
     Digits(u64, usize, bool),
     Fade(u64),
+    /// 第几次打开的纸条画不出来、为什么。
+    Unseen(u64, String),
     /// 设置窗口里改了什么。
     Change(Change),
     /// 托盘里点了“暂停”。
@@ -297,6 +299,8 @@ impl Desk {
                         self.close();
                     }
                 }
+                Event::Unseen(turn, why) if turn == now => self.unseen(&why),
+                Event::Unseen(..) => {}
                 Event::Write => self.write_anywhere(),
                 Event::Summon => self.summon(),
                 Event::ToggleLive => {
@@ -742,10 +746,11 @@ impl Desk {
                 if outcome.is_presented() { "" } else { "，没显示出来" },
             );
         });
+        self.make_sure_it_shows();
         if refusal.is_some() {
             return self.fade(BAD_NEWS);
         }
-        if cfg!(windows) && has_focus {
+        if has_focus && !cfg!(target_os = "macos") && !keys::only_to_focus() {
             self.make_sure_of_keys();
         }
         if !has_focus {
@@ -762,7 +767,30 @@ impl Desk {
         }
     }
 
-    /// 正好在切换的那一刻松开快捷键，系统还是会不给键盘，字就打进了前面的软件。看一眼，没拿到就再要。
+    /// 没有显卡接口的电脑上纸条画不出来，多半是 Linux 没装 Mesa。每次都重新试，装好了不用重启。
+    fn make_sure_it_shows(&self) {
+        let (slip, turn, now) = (self.slip().clone(), self.turn.load(Ordering::SeqCst), self.turn.clone());
+        let events = self.events.clone();
+        thread::spawn(move || {
+            thread::sleep(Duration::from_millis(400));
+            if now.load(Ordering::SeqCst) == turn
+                && let Some(why) = slip.failure()
+            {
+                let _ = events.send(Event::Unseen(turn, why));
+            }
+        });
+    }
+
+    /// 看不见的纸条不能接着拿走 Enter 和 Esc，立刻收起，再说清楚缺什么。
+    fn unseen(&mut self, why: &str) {
+        log!("纸条画不出来：{why}");
+        self.close();
+        let more = if cfg!(target_os = "linux") { t!("slip.unseen_linux") } else { t!("slip.unseen_more") };
+        install::notify(t!("slip.unseen"), more);
+    }
+
+    /// 正好在切换的那一刻松开快捷键，Windows 会不给键盘；X11 上窗口还没摆出来就要，也会被拒绝。
+    /// 不给的话，字就打进了前面的软件。看一眼，没拿到就再要。
     fn make_sure_of_keys(&self) {
         let (slip, turn, now) = (self.slip().clone(), self.turn.load(Ordering::SeqCst), self.turn.clone());
         thread::spawn(move || {
@@ -1564,6 +1592,7 @@ fn note(event: &Event, now: u64) {
         Event::Stale => println!("  · {ms} 该忘的忘掉"),
         Event::Todo(turn, todo) => println!("  · {ms} 做 {turn} {:?}", std::mem::discriminant(&**todo)),
         Event::Fade(turn) => println!("  · {ms} 收起 {turn}"),
+        Event::Unseen(turn, _) => println!("  · {ms} 画不出来 {turn}"),
         Event::Learned(turn, lesson, _) => {
             println!("  · {ms} 学到 {turn} 译法 {} 条，要求 {} 条", lesson.terms.len(), usize::from(lesson.wish.is_some()))
         }

@@ -580,14 +580,14 @@ pub fn all(only: Option<&str>, part: Option<&str>) -> Result<bool, String> {
             same("英文在剪贴板上", tried.clipboard_text.as_deref(), Some(ENGLISH))
         }),
         ("有剪贴板管理器抢着读", || {
-            let _greedy = Lab::open("greedy")?;
+            let greedy = Lab::open("greedy")?;
             let lab = Lab::open("edit")?;
             lab.set(CHINESE, CHOSEN);
             let tried = lab.trial(ENGLISH).run()?;
             replaced(&lab, &tried)?;
             let report = tried.report.unwrap();
             println!("      拒绝了 {:?}，给了 {:?}", report.refused, report.served);
-            same("管理器没拿到", report.refused.is_empty(), false)
+            same("管理器拿到了", report.served.contains(&greedy.pid()), false)
         }),
         ("剪贴板一直被别的程序占着", || {
             let hog = Lab::open("hog")?;

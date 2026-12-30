@@ -44,7 +44,7 @@ const WORDS: [&str; 10] = ["mingtian", "women", "xiexie", "haode", "qingwen", "s
 const SPOKEN: [&str; 3] = [SOURCE, "你那边要是方便的话，帮我看下这个接口为什么老超时", "不好意思，今天临时有事，评审能不能挪到明天上午"];
 
 struct Prototype {
-    process: Child,
+    process: RefCell<Child>,
     lines: Receiver<String>,
     /// 测试程序不管怎么结束，系统都会顺手关掉原型，免得它一直占着 Alt E。
     job: HANDLE,
@@ -82,7 +82,7 @@ impl Prototype {
                 }
             }
         });
-        let mut own = Self { process, lines, job, summon: VK_E, seen: RefCell::default(), since: Instant::now() };
+        let mut own = Self { process: RefCell::new(process), lines, job, summon: VK_E, seen: RefCell::default(), since: Instant::now() };
         let key = own.hear("快捷键 ", Duration::from_secs(20))?;
         own.summon = VIRTUAL_KEY(key.trim().parse().map_err(|_| "看不懂原型报的快捷键")?);
         let ready = own.hear("准备好了，", Duration::from_secs(20))?;
@@ -90,17 +90,23 @@ impl Prototype {
         Ok(own)
     }
 
+    /// 它自己没了。退出码说得清是崩了、没内存了，还是正常退出。
+    fn gone(&self) -> String {
+        let code = self.process.borrow_mut().wait().ok().and_then(|status| status.code());
+        code.map_or_else(|| "原型自己退出了".into(), |code| format!("原型自己退出了，退出码 {code:#x}"))
+    }
+
     /// 只归它自己用的内存，按 MB 算。
     fn memory(&self) -> usize {
         let mut counters = PROCESS_MEMORY_COUNTERS_EX::default();
         let size = size_of_val(&counters) as u32;
-        let asked = unsafe { GetProcessMemoryInfo(HANDLE(self.process.as_raw_handle()), (&raw mut counters).cast(), size) };
+        let asked = unsafe { GetProcessMemoryInfo(HANDLE(self.process.borrow().as_raw_handle()), (&raw mut counters).cast(), size) };
         if asked.is_ok() { counters.PrivateUsage / (1 << 20) } else { usize::MAX }
     }
 
     /// 和 [`Self::hear`] 一样，但这次打开以来已经说过的也算：“露面”报得晚，有的话说在它前面。
     fn heard(&self, start: &str, limit: Duration) -> Result<String, String> {
-        let before = self.seen.borrow().iter().rev().take_while(|line| !line.contains("Tapped")).find_map(|line| {
+        let before = self.seen.borrow().iter().rev().take_while(|line| !line.contains("Summon")).find_map(|line| {
             // 前面有七格是时间。
             line.get(7..)?.strip_prefix(start).map(str::to_owned)
         });
@@ -129,7 +135,7 @@ impl Prototype {
                     }
                 }
                 Err(RecvTimeoutError::Timeout) => {}
-                Err(RecvTimeoutError::Disconnected) => return Err("原型自己退出了".into()),
+                Err(RecvTimeoutError::Disconnected) => return Err(self.gone()),
             }
         }
         let seen = self.seen.borrow();
@@ -140,8 +146,9 @@ impl Prototype {
 
 impl Drop for Prototype {
     fn drop(&mut self) {
-        let _ = self.process.kill();
-        let _ = self.process.wait();
+        let process = self.process.get_mut();
+        let _ = process.kill();
+        let _ = process.wait();
         let _ = unsafe { CloseHandle(self.job) };
     }
 }
@@ -185,7 +192,7 @@ impl Walk {
             return Err("有人在用键盘或鼠标，先停下".into());
         }
         let front = Target::foreground().map(|front| front.pid);
-        if [Some(self.lab.pid()), Some(self.prototype.process.id())].contains(&front) {
+        if [Some(self.lab.pid()), Some(self.prototype.process.borrow().id())].contains(&front) {
             Ok(())
         } else {
             Err("别的窗口跑到前面来了，先停下".into())
@@ -195,7 +202,7 @@ impl Walk {
     /// 按一次 Alt E，返回从按下到纸条看得见的时间。
     fn summon(&self) -> Result<Duration, String> {
         self.check()?;
-        let (key, pid) = (self.prototype.summon, self.prototype.process.id());
+        let (key, pid) = (self.prototype.summon, self.prototype.process.borrow().id());
         // 从按下的那一刻起，在外面盯着窗口什么时候露面。原型自己的回报可能晚一轮才到。
         let began = Instant::now();
         let watch = thread::spawn(move || {

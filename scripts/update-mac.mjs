@@ -176,12 +176,12 @@ check(await until(15, () => windows() > 0), '开着时再点图标，设置窗�
 await sleep(1500)
 shot('更新-改了什么')
 // 第一次问时，窗口还没把里面有什么交代给系统，多问几次。
-const press = () => ask('osascript', ['-e', `tell application "System Events" to tell (first process whose bundle identifier is "${ID}")
+const press = name => ask('osascript', ['-e', `tell application "System Events" to tell (first process whose bundle identifier is "${ID}")
   set seen to ""
   repeat with one in (get entire contents of window 1)
     try
       set seen to seen & (role of one) & "|" & (name of one) & "|" & (description of one) & "; "
-      if role of one is "AXButton" and (name of one is "Go back" or description of one is "Go back") then
+      if role of one is "AXButton" and (name of one is "${name}" or description of one is "${name}") then
         perform action "AXPress" of one
         return "pressed"
       end if
@@ -189,15 +189,11 @@ const press = () => ask('osascript', ['-e', `tell application "System Events" to
   end repeat
   return seen
 end tell`])
-let pressed
-if (!await until(12, () => (pressed = press()).stdout.startsWith('pressed'))) {
-  say(`      按名字没点到，改按位置点：${(pressed.stdout + pressed.stderr).trim().slice(0, 300)}`)
-  ask('osascript', ['-l', 'JavaScript', '-e', `ObjC.import('CoreGraphics')
-const [x, y] = Application('System Events').processes.whose({ bundleIdentifier: '${ID}' })[0].windows[0].position()
-for (const kind of [$.kCGEventMouseMoved, $.kCGEventLeftMouseDown, $.kCGEventLeftMouseUp]) {
-  $.CGEventPost($.kCGHIDEventTap, $.CGEventCreateMouseEvent($(), kind, $.CGPointMake(x + 473, y + 87), 0))
-  delay(0.2)
-}`])
+// 换回上一版收在“改了什么”里面。
+for (const name of ['What’s new', 'Go back']) {
+  let seen
+  if (!await until(12, () => (seen = press(name)).stdout.startsWith('pressed'))) say(`      没点到“${name}”，窗口上有：${(seen.stdout + seen.stderr).trim().slice(0, 1500)}`)
+  await sleep(1000)
 }
 const returned = await settled(40, now => now.version === '0.1.1' && 'key' in now)
 check(returned?.allowed === true && returned?.key === true, '点“换回上一版”，回到了上一版，授权和密钥都在')

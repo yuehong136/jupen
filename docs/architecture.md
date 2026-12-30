@@ -62,7 +62,7 @@ Password fields are never read. Windows running as administrator cannot be read 
 | Paste | Simulated keys | XTest | RemoteDesktop portal. The user allows it once | Simulated keys |
 | Old terminals | Ctrl Shift V or Shift Insert | Shift Insert with the English in PRIMARY as well | Ctrl Shift V | ⌘V |
 | Shortcut | `RegisterHotKey` | X11 grab | GlobalShortcuts portal, GNOME 48 or newer. The user allows it once | Carbon hot key |
-| Tested | On real desktops | On a virtual desktop | On a virtual GNOME 50 desktop | By script on GitHub’s Macs: TextEdit (`look-mac.sh`), Pinyin in the slip (`type-mac.sh`), dictation (`hear-mac.sh`), and updating (`update-mac.mjs`) |
+| Tested | On real desktops, and by script on GitHub’s Windows (`look-windows.sh`) | By script on a virtual desktop (`look-linux.py`) | On a virtual GNOME 50 desktop | By script on GitHub’s Macs: TextEdit (`look-mac.sh`), Pinyin in the slip (`type-mac.sh`), dictation (`hear-mac.sh`), and updating (`update-mac.mjs`) |
 
 On Wayland an app can’t take single keys, so the slip takes the keyboard focus itself, and gives it back before it pastes. It can’t see where the cursor is either, so live translation is off there.
 

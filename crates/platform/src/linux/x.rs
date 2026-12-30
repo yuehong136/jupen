@@ -61,7 +61,14 @@ impl X {
     }
 
     /// 最前面的窗口。在 Wayland 上，只有前面是 X 程序时才有。
+    ///
+    /// 纸条不归窗口管理器管：键盘在它手里时，`_NET_ACTIVE_WINDOW` 写的还是原来的软件，要直接问服务器。
     pub fn active(&self) -> Option<Window> {
+        // 0 是没有焦点，1 是跟着鼠标走。
+        let focus = self.conn.get_input_focus().ok().and_then(|asked| asked.reply().ok()).map(|reply| reply.focus);
+        if let Some(own) = focus.filter(|window| *window > 1 && self.pid(*window) == Some(std::process::id())) {
+            return Some(own);
+        }
         self.number(self.root, self.atoms._NET_ACTIVE_WINDOW, AtomEnum::WINDOW)
     }
 

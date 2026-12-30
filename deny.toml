@@ -1,0 +1,22 @@
+# 每次改代码和每周一各查一遍：用到的库有没有已知漏洞、许可证能不能用、是不是从该来的地方来的。
+[graph]
+targets = ["x86_64-pc-windows-msvc", "aarch64-apple-darwin", "x86_64-unknown-linux-gnu"]
+
+[licenses]
+allow = ["MIT", "Apache-2.0", "Unicode-3.0", "BSD-3-Clause", "ISC", "Zlib"]
+# 一个是自带的字体，一个是根证书的数据。
+exceptions = [
+  { crate = "rune-text-fonts", allow = ["OFL-1.1"] },
+  { crate = "webpki-roots", allow = ["CDLA-Permissive-2.0"] },
+]
+
+[licenses.private]
+ignore = true
+
+[bans]
+multiple-versions = "allow"
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-git = ["https://github.com/anomalyco/rune"]

@@ -85,6 +85,8 @@ kill $settings
 
 # 选中一句，⌥E，看朱批，Enter 写回去。
 open -a TextEdit "$text"
+# 机器忙的时候启动要好几秒，没准备好就按，快捷键没人接。
+ready() { for _ in $(seq 60); do grep -aq '准备好了' "$1" && break; sleep 0.5; done; sleep 2; }
 windows() { osascript -e 'tell application "System Events" to count windows of process "TextEdit"' 2>/dev/null; }
 # 慢的机器上，软件开了，窗口要过十来分钟才出来。等不到就新建一个，把字贴进去。
 began=$(date +%s)
@@ -99,9 +101,15 @@ fi
 say "等文本编辑的窗口：$(($(date +%s) - began)) 秒，现在有 $(windows) 个"
 "$app" --demo --tray >"$out/演示.log" 2>&1 &
 demo=$!
-sleep 5
+ready "$out/演示.log"
 open -a TextEdit
 sleep 2
+written() {
+  now=$(osascript -e 'tell application "System Events" to value of text area 1 of scroll area 1 of window 1 of process "TextEdit"' 2>&1)
+  say "$1，文本编辑里是：$now"
+}
+written 写回之前
+was=$now
 press 'keystroke "a" using command down'
 sleep 1
 press 'key code 14 using option down'
@@ -109,16 +117,12 @@ shot 1 3-初稿
 shot 4 4-朱批
 press 'key code 36'
 shot 2 5-写回去以后
-written() {
-  now=$(osascript -e 'tell application "System Events" to value of text area 1 of scroll area 1 of window 1 of process "TextEdit"' 2>&1)
-  say "$1，文本编辑里是：$now"
-}
 written 写回以后
 must '写回去的是英文' "$now" "Let's hold off on this request*"
 press 'keystroke "z" using command down'
 sleep 1
 written 撤销以后
-must '撤销就回来' "$now" '这个需求先别急着做，等我跟老板对一下再说'
+must '撤销就回来' "$now" "$was"
 # 菜单栏图标点开的样子。
 for bar in 1 2; do osascript -e "tell application \"System Events\" to click menu bar item 1 of menu bar $bar of process \"jupen\"" >>"$out/菜单栏.log" 2>&1 & done
 shot 3 6-菜单栏
@@ -128,7 +132,7 @@ kill $demo
 # 打开“看周围的对话”和“学你的改法”，再走一遍：读到了什么，看出改了什么，下次问不问。
 "$app" --demo --tray --looks --learns >"$out/看和学.log" 2>&1 &
 demo=$!
-sleep 5
+ready "$out/看和学.log"
 heard() { must "$1" "$(grep "^$2" "$out/看和学.log" | tail -1)" "$3"; }
 open -a Safari crates/writeback-lab/apps/chat.html
 sleep 15
