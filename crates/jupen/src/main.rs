@@ -44,6 +44,8 @@ mod sight;
 mod signin;
 mod slip;
 mod status;
+#[cfg(windows)]
+mod taskbar;
 mod tray;
 mod update;
 mod vault;
@@ -364,6 +366,10 @@ fn app() {
         }
         let window = app.handle();
         let me = window.clone();
+        #[cfg(windows)]
+        if !still {
+            app = app.on_ready(|_| taskbar::show_icon());
+        }
         let _ = known.set(window.clone());
         window.update(move |settings, _| {
             settings.me = Some(me);
