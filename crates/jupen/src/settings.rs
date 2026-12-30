@@ -1490,6 +1490,36 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "要联网，要花钱"]
+    fn asked_in_my_own_words_for_real() {
+        let pen = Pen::new(std::env::var("OPENAI_API_KEY").unwrap(), crate::service::OPENAI);
+        let (mut runtime, told) = open(|s| {
+            had_a_key(s);
+            s.nearby = vec![("feishu".into(), "飞书".into())];
+        });
+        let asked = [
+            ("以后给客户都软一点", 1),
+            ("开机就自己打开吧，顺便在飞书里边打边译", 2),
+            ("“灰度发布”固定译成 staged rollout", 1),
+            ("明天天气怎么样", 0),
+        ];
+        for (i, (said, count)) in asked.into_iter().enumerate() {
+            let began = std::time::Instant::now();
+            let answer = pen.tune(said, &runtime.state.state_now().to_string()).expect("有回答");
+            let took = began.elapsed().as_millis();
+            let heard = runtime.state.understand(&answer);
+            println!("{said}：{heard:?}，{took} 毫秒");
+            match heard {
+                say::Heard::Change(edits) => assert_eq!(edits.len(), count, "{said}"),
+                _ => assert_eq!(count, 0, "{said}"),
+            }
+            answered(&mut runtime, answer["changes"].clone(), i as f64 + 0.1);
+            assert!(told.borrow().is_empty(), "没点头，什么都没改");
+            runtime.update(|s, _| s.saying = Default::default());
+        }
+    }
+
+    #[test]
     fn a_short_word_finds_the_row() {
         let (mut runtime, told) = open(had_a_key);
         runtime.update(|s, _| s.saying.words = TextEdit::new("开机"));
