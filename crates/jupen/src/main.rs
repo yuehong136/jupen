@@ -362,13 +362,17 @@ fn app() {
         } else if !open {
             app = app.windowless();
         }
-        // 只待在菜单栏里的程序，启动时系统不给它焦点，按什么键都没反应。自己要一次。
-        if cfg!(target_os = "macos") && !still {
-            app = app.on_ready(|window| window.focus());
-        }
-        #[cfg(windows)]
         if !still {
-            app = app.on_ready(|_| taskbar::show_icon());
+            let me = app.handle();
+            app = app.on_ready(move |window| {
+                // 只待在菜单栏里的程序，启动时系统不给它焦点，按什么键都没反应。自己要一次。
+                if cfg!(target_os = "macos") {
+                    window.focus();
+                }
+                #[cfg(windows)]
+                taskbar::show_icon();
+                me.update(settings::shown);
+            });
         }
         let window = app.handle();
         let me = window.clone();
@@ -729,6 +733,10 @@ const WINDOW_SCENES: &[(&str, fn(&mut settings::Settings))] = &[
         s.scene_teaching();
         s.keep_voice();
         s.recent = 3;
+    }),
+    ("not-allowed", |s| {
+        s.link = settings::Link::Good;
+        s.missing = Some(t!("main.ask"));
     }),
     ("prompts", |s| s.scene_prompts(false)),
     ("prompts-own", |s| s.scene_prompts(true)),

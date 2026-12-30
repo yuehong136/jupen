@@ -7,6 +7,9 @@ out=look app=target/debug/jupen
 mkdir -p "$out"
 export RUNE_CREDENTIALS=memory
 say() { echo "$*" | tee -a "$out/说了什么.txt"; }
+# must <该是什么样> <实际> <通配符>：不对就记下来，最后算没过。
+bad=0
+must() { case "$2" in $3) say "对：$1" ;; *) say "不对：$1。实际是：$2"; bad=1 ;; esac; }
 shot() { sleep "$1"; screencapture -x "$out/$2.png" || say "截不了图：$2"; }
 press() { within 20 osascript -e "tell application \"System Events\" to $1" || say "按不了键：$1"; }
 # within <秒数> <命令…>：到时间还没完，就留一份它当时在做什么，再结束它。
@@ -66,12 +69,16 @@ stop
 settings=$!
 sleep 6
 osascript -e 'tell application "System Events" to set frontmost of process "jupen" to true' || say '设置窗口到不了最前面'
+# 窗口上现在写着什么。
+shown() { osascript -l JavaScript -e "Application('System Events').processes.byName('jupen').windows[0].entireContents().map(it => { try { return [it.name(), it.value(), it.description()].join(' ') } catch { return '' } }).join(' / ')" 2>&1; }
 printf '日语' | LC_CTYPE=UTF-8 pbcopy
 press 'keystroke "v" using command down'
 press 'key code 36'
 shot 2 2-说一句标红
+must '说一句，先问要不要改' "$(shown)" '*Change it*'
 press 'key code 36'
 shot 2 2-照改以后
+must '按 Enter 才改成日语' "$(shown)" '*Japanese*'
 kill $settings
 
 # 选中一句，⌥E，看朱批，Enter 写回去。
@@ -100,11 +107,16 @@ shot 1 3-初稿
 shot 4 4-朱批
 press 'key code 36'
 shot 2 5-写回去以后
-written() { say "$1，文本编辑里是：$(osascript -e 'tell application "System Events" to value of text area 1 of scroll area 1 of window 1 of process "TextEdit"' 2>&1)"; }
+written() {
+  now=$(osascript -e 'tell application "System Events" to value of text area 1 of scroll area 1 of window 1 of process "TextEdit"' 2>&1)
+  say "$1，文本编辑里是：$now"
+}
 written 写回以后
+must '写回去的是英文' "$now" "Let's hold off on this request*"
 press 'keystroke "z" using command down'
 sleep 1
 written 撤销以后
+must '撤销就回来' "$now" '这个需求先别急着做，等我跟老板对一下再说'
 # 菜单栏图标点开的样子。
 for bar in 1 2; do osascript -e "tell application \"System Events\" to click menu bar item 1 of menu bar $bar of process \"jupen\"" >>"$out/菜单栏.log" 2>&1 & done
 shot 3 6-菜单栏
@@ -115,12 +127,13 @@ kill $demo
 "$app" --demo --tray --looks --learns >"$out/看和学.log" 2>&1 &
 demo=$!
 sleep 5
-heard() { say "$1：$(grep "^$2" "$out/看和学.log" | tail -1)"; }
+heard() { must "$1" "$(grep "^$2" "$out/看和学.log" | tail -1)" "$3"; }
 open -a Safari crates/writeback-lab/apps/chat.html
 sleep 15
 press 'key code 14 using option down'
 shot 5 7-网页里看过对话
-heard '网页聊天，应有 Tom 和合同，没有 hunter2、张总、token，也没有滚走的第 0 句' 看到：
+heard '读到了 Tom 问的合同' 看到： '*Tom*contracts*'
+case "$(grep '^看到：' "$out/看和学.log" | tail -1)" in *hunter2* | *张总* | *token* | *'第 0 句'*) say '不对：读了密码、别的窗口或滚走的字'; bad=1 ;; esac
 press 'key code 53'
 osascript -e 'quit app "Safari"' >/dev/null 2>&1
 open -a TextEdit
@@ -141,7 +154,7 @@ written 改过一个词
 press 'keystroke "a" using command down'
 press 'key code 51'
 sleep 2
-heard '改了一个词，应以 my boss first. 结尾' 改成了：
+heard '看出改了一个词' 改成了： '*my boss first.'
 LC_CTYPE=UTF-8 pbcopy <"$text"
 press 'keystroke "v" using command down'
 press 'keystroke "a" using command down'
@@ -149,6 +162,7 @@ press 'key code 14 using option down'
 shot 5 8-下次用到就问
 press 'key code 29'
 sleep 1
-heard '按 0 记住，应是 老板 → boss' 记住：
+heard '按 0 才记住' 记住： '*老板 → boss'
 press 'key code 53'
 kill $demo
+exit $bad

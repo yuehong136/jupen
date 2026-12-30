@@ -110,6 +110,7 @@ try {
   $window = Wait-For { Find-Window } 6000
   Say ($null -ne $window) '左键点图标，打开设置窗口'
   if (!$window) { $root.FindAll($T::Children, (Where-Is $A::ProcessIdProperty $p.Id)) | ForEach-Object { "      它的窗口：$($_.Current.Name) $($_.Current.ClassName) $($_.Current.BoundingRectangle) 隐藏 $($_.Current.IsOffscreen)" }; Get-Content "$env:TEMP\jupen-tray.txt" -Encoding utf8; throw '后面的都要用这个窗口，先停' }
+  Say ([bool](Wait-For { $A::FocusedElement.Current.Name -eq '说一句，改设置' } 3000)) '窗口一出来，光标就在最下面的框里'
   $switch = Wait-For { $window.FindAll($T::Descendants, [System.Windows.Automation.Condition]::TrueCondition) | Where-Object { $_.Current.Name -like '开机*' } | Select-Object -First 1 }
   Say ($null -ne $switch) '设置里有「开机」'
   Click $switch

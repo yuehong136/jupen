@@ -527,8 +527,6 @@ pub(super) fn view(s: &Settings) -> El {
     };
     let field = text_input(&s.saying.words, TextStyle { line_height: 24.0, ..TextStyle::new(14.0, 400.0) })
         .key("say")
-        // 一打开就能打字。
-        .autofocus()
         .grow(1.0)
         .min_w(0.0)
         .px(8.0)

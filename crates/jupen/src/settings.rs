@@ -584,6 +584,13 @@ fn example() -> Slip {
     slip
 }
 
+/// 窗口一出来，光标就在最下面的框里：没接密钥就直接粘贴，接好了就直接说要改什么。
+pub fn shown(s: &mut Settings, tx: &mut Tx) {
+    if s.first.is_none() {
+        tx.focus_when_shown(if s.link == Link::Good && !s.keying { "say" } else { "key" }, false);
+    }
+}
+
 /// 没有别的东西要 Esc 时，Esc 收起窗口。
 pub fn key(s: &mut Settings, event: &KeyEvent, tx: &mut Tx) -> bool {
     // 有的桌面要等接好密钥才占得住快捷键，窗口开着时自己先认。
@@ -627,7 +634,6 @@ pub fn view(s: &Settings, cx: &mut Cx<Settings>) -> El {
         .child(headline(s, &ink))
         .child(sheet(s, &ink))
         .children(s.notice.clone().map(|notice| text(notice).font(SMALL).color(ink.text).role("alert").w_full().wrap()))
-        .children(missing(s, &ink))
         .child(fine_print(s, &ink));
     let body = row().w_full().gap(36.0).items_start().child(left).child(rail::view(s, &ink));
     let service = s.setup.service;
@@ -646,6 +652,8 @@ pub fn view(s: &Settings, cx: &mut Cx<Settings>) -> El {
             .pb(16.0)
             .gap(14.0)
             .children(news(s, &ink))
+            // 不允许就什么都做不了，放在最上面，别让墨条挡住。
+            .children(missing(s, &ink))
             .child(body),
     )
     .child(row().w_full().px(MARGIN).pb(24.0).child(if settled { say::view(s) } else { key::view(s) }))
@@ -1414,6 +1422,18 @@ mod tests {
         runtime.frame(7.0);
         click(&mut runtime, &format!("forget-{mine}"), 8.0);
         assert_eq!(told.borrow().last().unwrap(), &format!("不再照着写：{mine}"));
+    }
+
+    #[test]
+    fn i_can_type_as_soon_as_the_window_opens() {
+        for (begin, key) in [(had_a_key as fn(&mut Settings), "say"), (|s: &mut Settings| s.found(None), "key")] {
+            let (mut runtime, _) = open(begin);
+            runtime.update(shown);
+            runtime.frame(0.1);
+            press(&mut runtime, Key::Text("abc".into()), 0.2);
+            let typed = if key == "say" { runtime.state.saying.words.text == "abc" } else { !runtime.state.key.is_empty() };
+            assert!(typed, "{key}");
+        }
     }
 
     fn say(runtime: &mut Runtime<Settings>, words: &str, now: f64) {
