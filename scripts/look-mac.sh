@@ -71,14 +71,16 @@ sleep 6
 osascript -e 'tell application "System Events" to set frontmost of process "jupen" to true' || say '设置窗口到不了最前面'
 # 窗口上现在写着什么。
 shown() { osascript -l JavaScript -e "Application('System Events').processes.byName('jupen').windows[0].entireContents().map(it => { try { return [it.name(), it.value(), it.description()].join(' ') } catch { return '' } }).join(' / ')" 2>&1; }
+# 头一次问时，窗口上的字还没交给系统，只读得到几个按钮：等到出现为止，最多十秒。
+sees() { for _ in 1 2 3 4 5 6 7 8 9 10; do now=$(shown); case "$now" in $1) break ;; esac; sleep 1; done; printf %s "$now"; }
 printf '日语' | LC_CTYPE=UTF-8 pbcopy
 press 'keystroke "v" using command down'
 press 'key code 36'
 shot 2 2-说一句标红
-must '说一句，先问要不要改' "$(shown)" '*Change it*'
+must '说一句，先问要不要改' "$(sees '*Change it*')" '*Change it*'
 press 'key code 36'
 shot 2 2-照改以后
-must '按 Enter 才改成日语' "$(shown)" '*Japanese*'
+must '按 Enter 才改成日语' "$(sees '*Japanese*')" '*Japanese*'
 kill $settings
 
 # 选中一句，⌥E，看朱批，Enter 写回去。
