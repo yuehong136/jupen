@@ -29,7 +29,9 @@ pub fn prepare() {
 }
 
 /// 程序退出前叫一次。
-pub fn leave() {}
+pub fn leave() {
+    ime::switch_back();
+}
 
 /// 请系统弹窗问用户让不让。
 pub fn ask() {

@@ -6,6 +6,10 @@ on:
     branches: [main]
     paths: [Cargo.lock, "crates/jupen/src/**", "crates/platform/src/linux/**", scripts/look-linux.py, .github/workflows/linux.yml]
   workflow_dispatch:
+    inputs:
+      parts:
+        description: Which parts to run, separated by spaces. Empty runs them all
+        type: string
 
 permissions:
   contents: read
@@ -24,10 +28,13 @@ jobs:
           cargo build --locked -p jupen
           cargo build --locked -p platform --example try
       - name: Look
+        env:
+          PARTS: ${{ inputs.parts }}
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -qq --no-install-recommends xvfb xauth openbox xdotool xclip python3-gi gir1.2-gtk-3.0 at-spi2-core dbus fonts-noto-cjk libxkbcommon-x11-0 libxcb-xinput0 mesa-vulkan-drivers libegl1 libgl1-mesa-dri > /dev/null
-          xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- /usr/bin/python3 scripts/look-linux.py target/debug/jupen target/debug/examples/try look
+          sudo apt-get install -qq --no-install-recommends xvfb xauth openbox xdotool xclip python3-gi gir1.2-gtk-3.0 at-spi2-core dbus fonts-noto-cjk libxkbcommon-x11-0 libxcb-xinput0 mesa-vulkan-drivers libegl1 libgl1-mesa-dri fcitx5 fcitx5-pinyin fcitx5-frontend-gtk3 locales > /dev/null
+          sudo locale-gen zh_CN.UTF-8 > /dev/null
+          xvfb-run -a -s '-screen 0 1600x1000x24' dbus-run-session -- /usr/bin/python3 scripts/look-linux.py target/debug/jupen target/debug/examples/try look $PARTS
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
         with:

@@ -2,7 +2,7 @@
 """在虚拟屏幕里打开真的窗口，走一遍 Linux 上的读字、写回和整套流程，每步截图。
 
 只给 .github/workflows/linux.yml 用：它会占用键盘和剪贴板，别在自己的桌面上跑。
-用法：xvfb-run dbus-run-session /usr/bin/python3 look-linux.py <jupen> <platform 的 try 示例> <放截图的文件夹>
+用法：xvfb-run dbus-run-session /usr/bin/python3 look-linux.py <jupen> <platform 的 try 示例> <放截图的文件夹> [只走哪几段…]
 """
 
 import json
@@ -318,6 +318,86 @@ def blank(rounds=12):
     it.close()
 
 
+PROFILE = """[Groups/0]
+Name=Default
+Default Layout=us
+DefaultIM=pinyin
+
+[Groups/0/Items/0]
+Name=keyboard-us
+Layout=
+
+[Groups/0/Items/1]
+Name=pinyin
+Layout=
+
+[GroupOrder]
+0=Default
+"""
+
+
+def chinese():
+    """用真的拼音输入法往空白纸条里打中文，原来的窗口停在英文和中文各来一次。"""
+    home = os.path.expanduser("~/.config/fcitx5")
+    os.makedirs(home, exist_ok=True)
+    with open(f"{home}/profile", "w") as profile:
+        profile.write(PROFILE)
+    os.environ.update(XMODIFIERS="@im=fcitx", GTK_IM_MODULE="fcitx", LC_CTYPE="zh_CN.UTF-8")
+    ime = sp.Popen(["fcitx5", "--disable=wayland,notifications"], stdout=open(f"{OUT}/fcitx5.log", "w"), stderr=sp.STDOUT)
+    time.sleep(3)
+    # 1 是英文，2 是中文。
+    state = lambda: sp.run(["fcitx5-remote"], capture_output=True, text=True).stdout.strip()
+    app = Window("text")
+
+    def types():
+        app.set("")
+        sp.run(["xdotool", "type", "--delay", "60", "nihao"])
+        time.sleep(0.5)
+        keys("space")
+        time.sleep(0.4)
+        return app.text()
+
+    before = types()
+    keys("ctrl+space")
+    time.sleep(0.3)
+    check("输入法装好了，GTK 的输入框里打得出中文", types() == "你好", f"先是 {before!r}，切换以后 {app.text()!r}，状态 {state()}")
+    for start in ("中文", "英文"):
+        # 不许留着色器：每次的第一张都像刚开机那样慢，才量得出等得够不够久。
+        it, shown = Jupen("中文输入法", env={"MESA_SHADER_CACHE_DISABLE": "true"}), 0
+        if start == "英文":
+            keys("ctrl+space")
+            time.sleep(0.3)
+        outside = types()
+        for times in (1, 2):
+            app.set("")
+            shown += 1
+            # 上次收起以后还是这样，纸条才算没动过它。
+            mine = state()
+            keys("alt+e")
+            it.heard("\n露面 ", shown)
+            time.sleep(0.6)
+            inside = state()
+            asked = it.said().count("原文：")
+            sp.run(["xdotool", "type", "--delay", "60", "nihao"])
+            time.sleep(0.8)
+            shot(f"输入法停在{start}-{times}")
+            keys("space")
+            time.sleep(0.5)
+            keys("Return")
+            it.heard("原文：", asked + 1, limit=4)
+            got = it.said().split("原文：")[-1].splitlines()[0] if it.said().count("原文：") > asked else "（什么也没有）"
+            time.sleep(0.5)
+            keys("Escape")
+            time.sleep(0.8)
+            check(f"原来停在{start}，第 {times} 次打开纸条就能打中文", got == "你好", f"打出来的是 {got!r}，原来的状态 {mine}，纸条里的状态 {inside}")
+            left = app.text()
+            check("字没漏到原来的窗口", left == "", repr(left))
+        check(f"收起以后，原来的窗口还是{start}", types() == outside, f"原来打出 {outside!r}，现在 {app.text()!r}")
+        it.close()
+    app.close()
+    ime.kill()
+
+
 def around():
     """打开“看对话”和“学改动”：只看看得见的，点了头才记住。"""
     app = Window("chat")
@@ -376,8 +456,9 @@ def unseen():
 
 manager = sp.Popen(["openbox"], stderr=sp.DEVNULL)
 time.sleep(1)
-for part in (fields, slip, blank, around, unseen):
-    part()
+for part in (fields, slip, blank, chinese, around, unseen):
+    if part.__name__ in (sys.argv[4:] or [part.__name__]):
+        part()
 manager.kill()
 print(f"没过的：{'、'.join(failed)}" if failed else "全过")
 sys.exit(bool(failed))

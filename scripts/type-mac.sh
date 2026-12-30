@@ -108,6 +108,7 @@ slip() {
     say "$name 第 $time 次 ${wrote:-什么也没打出来} 最前面的在第 ${above:-？} 层"
     [ "$wrote" = 原文：你好 ] && [ "${above:-0}" -ge 20 ] || failed=1
     key 53; sleep 1
+    say "收起后键盘是 $("$ime" now)"
   done
   kill $it; sleep 1
 }
@@ -121,5 +122,16 @@ plain
 # 清空，免得纸条把它当成选中的字。
 osascript -e 'tell application "System Events"' -e 'keystroke "a" using command down' -e 'key code 51' -e 'end tell'; sleep 1
 slip 纸条
+
+# 停在英文键盘时，纸条里也该直接打得出中文；收起以后，键盘还是英文。
+abc=com.apple.keylayout.ABC
+"$ime" enable $abc >>"$out/输入法.log" 2>&1
+use $abc || { say "换不到英文键盘，现在是 $("$ime" now)"; failed=1; }
+slip 英文键盘
+now=$("$ime" now)
+osascript -e 'tell application "System Events" to set frontmost of process "plain" to true'; sleep 1
+nihao; sleep 1
+say "收起以后键盘是 ${now}，苹果的输入框 $(last "$out/plain.log")"
+[ "$now" = $abc ] && last "$out/plain.log" | grep -q nihao || failed=1
 kill $plain
 exit $failed

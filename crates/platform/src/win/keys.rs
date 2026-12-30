@@ -92,6 +92,11 @@ pub fn only_to_focus() -> bool {
     false
 }
 
+/// 每个窗口各记各的中英文，纸条一露面就是中文，不用换。
+pub fn write_chinese() {}
+
+pub fn switch_back() {}
+
 /// 系统只许刚收到过按键的程序把自己的窗口切到前面。快捷键归我们，可松开它的那几下又给了前面的软件，资格就没了，
 /// 纸条会露面却拿不到键盘。所以先把没人用的键注册成自己的，按一下，由自己收到。
 pub fn earn_focus() -> bool {

@@ -6,6 +6,7 @@
 pub mod around;
 mod atspi;
 pub mod clipboard;
+mod ime;
 pub mod keys;
 pub mod mic;
 pub mod passage;

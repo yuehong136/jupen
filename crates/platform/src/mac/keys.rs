@@ -117,6 +117,8 @@ pub fn earn_focus() -> bool {
     true
 }
 
+pub use super::ime::{switch_back, write_chinese};
+
 type Source = *const c_void;
 
 #[link(name = "Carbon", kind = "framework")]

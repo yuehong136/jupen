@@ -122,6 +122,8 @@ pub fn wait_released(limit: Duration) -> bool {
 /// 只有 Windows 上单按 Alt 会打开菜单。
 pub fn keep_menu_closed() {}
 
+pub use super::ime::{switch_back, write_chinese};
+
 /// 只有 Windows 拦着不让程序自己把窗口切到前面。
 pub fn earn_focus() -> bool {
     true

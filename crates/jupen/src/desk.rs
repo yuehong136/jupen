@@ -1423,7 +1423,7 @@ impl Desk {
             // 焦点一回到原来的窗口，多按的 Enter 就会落进去，所以先占住。
             self.keys.hold(Hold::Slip { guesses: 0, offer: false });
             // 先让开，焦点才能回到原来的窗口。
-            self.blank.hide();
+            put_away(&self.blank);
             // 当时快捷键一直按着，没法问有没有选中文字。现在松开了，补问一次。
             if open.blank
                 && open.capture.unclear
@@ -1532,7 +1532,7 @@ impl Desk {
             self.ahead = None;
             self.keys.hold(Hold::Nothing);
             let slip = if open.has_focus() { &self.blank } else { &self.over };
-            slip.hide();
+            put_away(slip);
             slip.update(|slip, _| slip.leave());
             if open.blank && Target::foreground().is_none_or(|front| front.kind == Kind::Own) {
                 open.capture.target.bring_back();
@@ -1573,10 +1573,22 @@ fn show(overlay: &OverlayHandle<Slip>, anchor: Anchor, take_keys: bool, change: 
             handle.set_display(displays[at].id.clone().map_or(DisplayTarget::Primary, DisplayTarget::Id));
             handle.set_placement(Some(OverlayPlacement::Rect { x: frame.x, y: frame.y, width: frame.width, height: frame.height }));
         }
+        if take_keys {
+            keys::write_chinese();
+        }
         handle.show();
         if take_keys {
             handle.request_keys();
         }
+    });
+}
+
+/// 收起之前先把输入法换回去，焦点回到原来的窗口时，用户的键盘还是原来的样子。
+fn put_away(slip: &OverlayHandle<Slip>) {
+    let handle = slip.clone();
+    slip.update(move |_, _| {
+        keys::switch_back();
+        handle.hide();
     });
 }
 

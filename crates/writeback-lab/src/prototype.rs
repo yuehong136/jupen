@@ -647,7 +647,18 @@ impl Walk {
         let kept = self.expect(SOURCE);
         self.say(kept.is_ok(), &format!("打字没漏到原来的窗口 {}", kept.err().unwrap_or_default()));
 
-        // 从空白纸条写一次：光标在最前面，英文应该出现在那里，多按的 Enter 不能漏过去。
+        // 电脑太忙时，走查自己也会被卡住，多余的 Enter 按下去已经过了保护的时间，漏过去是应该的。这样的一遍不算，重来。
+        for _ in 0..4 {
+            if self.from_blank()? {
+                return Ok(());
+            }
+        }
+        self.say(false, "电脑太忙，四遍都没能在写完后马上按下多余的 Enter");
+        Ok(())
+    }
+
+    /// 从空白纸条写一次：光标在最前面，英文应该出现在那里，多按的 Enter 不能漏过去。Enter 按晚了就说这一遍不算。
+    fn from_blank(&mut self) -> Result<bool, String> {
         self.reset("")?;
         self.summon()?;
         thread::sleep(Duration::from_millis(60));
@@ -662,13 +673,25 @@ impl Walk {
         thread::sleep(Duration::from_millis(300));
         self.tap(VK_RETURN)?;
         let report = self.prototype.hear("写回 ", Duration::from_secs(10))?;
+        let written = Instant::now();
         thread::sleep(Duration::from_millis(120));
         self.tap(VK_RETURN)?;
+        let late = written.elapsed().as_millis();
         thread::sleep(Duration::from_millis(500));
+        // 保护的时间是 400 毫秒，留一点余量。
+        if late > 350 {
+            return Ok(false);
+        }
         let (got, want) = (self.lab.text(), format!("{FINAL}{ABOVE}你好，{SOURCE}。谢谢！").replace("\r\n", "\n"));
         let detail = if got == want { String::new() } else { format!("实际 {got:?}") };
         self.say(got == want, &format!("从空白纸条写到光标处（{report}）{detail}"));
-        Ok(())
+        if got != want {
+            // 偶尔才有一次，当场把经过留下来：多按的 Enter 拦没拦住，隔了多久。
+            let _ = self.prototype.hear("（没有这一行，只为把后面的都收进来）", Duration::from_millis(300));
+            let seen = self.prototype.seen.borrow();
+            println!("写完后 {late} 毫秒按下多余的 Enter。经过：\n{}", seen[seen.len().saturating_sub(16)..].join("\n"));
+        }
+        Ok(true)
     }
 
     /// 纸总是空的：上次没写进去的话不会自己冒出来，按 ↑ 才拿回来。
@@ -703,6 +726,33 @@ impl Walk {
     }
 
     /// 用微软拼音打几个词，每个词按空格选第一个。
+    /// 原来的软件停在英文状态，空白纸条里也该直接打得出中文；收起以后，原来的软件还是英文。
+    fn english(&mut self, lead: Duration) -> Result<(), String> {
+        let types_letters = |walk: &Self| {
+            walk.reset("")?;
+            stage::bring_to_front(walk.lab.top)?;
+            let before = walk.lab.text();
+            walk.pinyin(&["nihao"])?;
+            thread::sleep(Duration::from_millis(300));
+            Ok::<_, String>(walk.lab.text() != before && walk.lab.text().contains("nihao"))
+        };
+        // Shift 在中文和英文之间来回切。
+        let mut english = types_letters(self)?;
+        if !english {
+            self.tap(VK_SHIFT)?;
+            thread::sleep(Duration::from_millis(200));
+            english = types_letters(self)?;
+        }
+        self.say(english, "先把原来的软件切成英文状态");
+        if english {
+            self.typing(4, lead, |_, _| Ok(()))?;
+            let still = types_letters(self)?;
+            self.say(still, "收起纸条以后，原来的软件还是英文状态");
+            self.tap(VK_SHIFT)?;
+        }
+        Ok(())
+    }
+
     fn pinyin(&self, words: &[&str]) -> Result<(), String> {
         for word in words {
             for letter in word.to_uppercase().bytes() {
@@ -900,8 +950,18 @@ fn unicode(unit: u16, up: bool) -> INPUT {
     input
 }
 
+/// 不指名就不走的几段，和平时都走的。
+const PARTS: [&str; 16] = [
+    "real", "live", "around", "edits", "speed", "write", "refine", "habit", "recall", "type", "english", "blank", "talk", "reader", "read",
+    "screens",
+];
+
 /// `lead`：空白纸条出现后，过多久开始打字。
 pub fn walk(path: &str, kind: &str, part: Option<&str>, rounds: usize, lead: Duration, shots: Option<&str>) -> Result<bool, String> {
+    // 写错了名字，一项都不会测，看着却像全过了。
+    if let Some(part) = part.filter(|part| !PARTS.contains(part)) {
+        return Err(format!("没有“{part}”这一段，只有：{}", PARTS.join("、")));
+    }
     let wants = |name: &str| part.is_none_or(|part| part == name);
     let more: &[&str] = match part {
         Some("live") => &["--live", "writeback-lab"],
@@ -992,6 +1052,9 @@ pub fn walk(path: &str, kind: &str, part: Option<&str>, rounds: usize, lead: Dur
     }
     if wants("type") {
         walk.typing(rounds, lead, shot)?;
+    }
+    if wants("english") {
+        walk.english(lead)?;
     }
     if wants("blank") {
         walk.blank(shot)?;
