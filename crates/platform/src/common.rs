@@ -31,7 +31,7 @@ pub struct Field {
 }
 
 /// 网页里的代码编辑器和终端自己画文字和选区，真正拿着焦点的是一个藏起来的输入框。它说“没选中”不算数。
-#[cfg(any(windows, target_os = "macos", test))]
+#[cfg(any(windows, target_os = "macos"))]
 pub fn is_stand_in(classes: &str) -> bool {
     ["xterm-helper-textarea", "native-edit-context", "inputarea", "ace_text-input"].iter().any(|name| classes.contains(name))
 }
