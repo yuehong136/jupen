@@ -30,7 +30,7 @@ text=$(mktemp -d)/jupen.txt
 printf '这个需求先别急着做，等我跟老板对一下再说' >"$text"
 open -g -a TextEdit "$text"
 
-for scene in main:first-stroke main:first-ready main:good main:bottom jupen:marks jupen:asked jupen:read-long; do
+for scene in main:first-stroke main:first-ready main:good main:bottom main:say-offer main:memory jupen:marks jupen:asked jupen:read-long; do
   for theme in light dark; do
     within 20 "$app" --window "${scene%:*}" --scene "${scene#*:}" --theme $theme --settle --snap "$out/画-${scene#*:}-$theme.png" --scale 2 || say "画不出：$scene $theme"
   done
@@ -48,17 +48,31 @@ shot 4 1-落了一笔
 stop
 start
 sleep 5
-# 跳过示范，就是设置窗口，系统这时来问授权。窗口宽 640、高 690，“跳过”在右下。
+# 跳过示范，就是设置窗口，系统这时来问授权。“跳过”在右下角。
 osascript -l JavaScript >>"$out/跳过.log" 2>&1 <<'END'
 ObjC.import('CoreGraphics')
-const [x, y] = Application('System Events').processes.byName('jupen').windows[0].position()
+const [it] = Application('System Events').processes.byName('jupen').windows()
+const [[x, y], [w, h]] = [it.position(), it.size()]
 for (const kind of [$.kCGEventMouseMoved, $.kCGEventLeftMouseDown, $.kCGEventLeftMouseUp]) {
-  $.CGEventPost($.kCGHIDEventTap, $.CGEventCreateMouseEvent($(), kind, $.CGPointMake(x + 437, y + 636), 0))
+  $.CGEventPost($.kCGHIDEventTap, $.CGEventCreateMouseEvent($(), kind, $.CGPointMake(x + w - 203, y + h - 54), 0))
   delay(0.2)
 }
 END
 shot 6 2-跳过以后
 stop
+
+# 在设置里说一句：先标红，按 Enter 才改。
+"$app" --demo --settings >"$out/设置.log" 2>&1 &
+settings=$!
+sleep 6
+osascript -e 'tell application "System Events" to set frontmost of process "jupen" to true' || say '设置窗口到不了最前面'
+printf '日语' | LC_CTYPE=UTF-8 pbcopy
+press 'keystroke "v" using command down'
+press 'key code 36'
+shot 2 2-说一句标红
+press 'key code 36'
+shot 2 2-照改以后
+kill $settings
 
 # 选中一句，⌥E，看朱批，Enter 写回去。
 open -a TextEdit "$text"
