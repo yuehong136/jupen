@@ -39,6 +39,25 @@ use clipboard::{Ending, Fate, Promise, Readers, Snapshot};
 use selection::Unclear;
 use target::{Kind, Target};
 
+/// 拿着它，系统就先顾朱批，放下就恢复。只在人等着的那一会儿拿。
+/// 只有 Windows 能这样，Linux 上要管理员才行。
+pub struct Hurry(());
+
+impl Hurry {
+    pub fn up() -> Self {
+        #[cfg(windows)]
+        system::hurry(true);
+        Self(())
+    }
+}
+
+impl Drop for Hurry {
+    fn drop(&mut self) {
+        #[cfg(windows)]
+        system::hurry(false);
+    }
+}
+
 /// 选中文字最多这么长。再长就不写，免得只译了前面一截，却把整段换掉。
 pub const MAX_CHARS: usize = 20_000;
 /// 按下粘贴键后，等目标来读的时间。

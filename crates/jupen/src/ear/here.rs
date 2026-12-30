@@ -126,6 +126,8 @@ fn whole(file: &Path) -> bool {
 /// 听一段话。`sound` 断开就是说完了。`hear` 收到到目前为止的文字，返回 `false` 就不听了。
 /// 什么也没听到时，返回空的。
 pub fn listen(words: &[String], sound: &Receiver<Vec<i16>>, hear: &mut dyn FnMut(&str) -> bool) -> Result<String, Trouble> {
+    // 别的程序占满处理器时，要慢一半多。
+    let _hurry = platform::Hurry::up();
     let (ask, asked) = mpsc::channel::<Vec<i16>>();
     let (answer, answers) = mpsc::channel();
     thread::scope(|scope| {
@@ -283,8 +285,8 @@ fn ears() -> Result<Session, Trouble> {
     let file = file().filter(|file| whole(file)).ok_or(Trouble::NoEars)?;
     transcribe_cpp::disable_logging();
     let began = Instant::now();
-    // 超线程帮不上忙。真正的核也留四分之一给别的软件：八核上用六个和用八个一样快。
-    let cores = thread::available_parallelism().map_or(4, |n| n.get() * 3 / 8).clamp(2, 6);
+    // 有几个真正的核就用几个，超线程只会更慢。八核上用八个比六个快一成左右，忙起来也是。
+    let cores = thread::available_parallelism().map_or(4, |n| n.get() / 2).clamp(2, 8);
     let session = Model::load_with(&file, &ModelOptions { backend: Backend::Cpu, ..ModelOptions::default() })
         .and_then(|model| model.session_with(&SessionOptions { n_threads: cores as i32, ..SessionOptions::default() }));
     log!("本机听写装好了没有：{}，{} 毫秒", session.is_ok(), began.elapsed().as_millis());

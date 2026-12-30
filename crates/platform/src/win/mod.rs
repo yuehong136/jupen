@@ -9,6 +9,14 @@ pub mod place;
 pub mod selection;
 pub mod target;
 
+use windows::Win32::System::Threading::{ABOVE_NORMAL_PRIORITY_CLASS, GetCurrentProcess, NORMAL_PRIORITY_CLASS, SetPriorityClass};
+
+pub(crate) fn hurry(on: bool) {
+    let class = if on { ABOVE_NORMAL_PRIORITY_CLASS } else { NORMAL_PRIORITY_CLASS };
+    // 不让就照常跑，只是慢一点。
+    let _ = unsafe { SetPriorityClass(GetCurrentProcess(), class) };
+}
+
 /// 程序启动时在主线程上叫一次。
 pub fn prepare() {}
 
@@ -44,4 +52,18 @@ pub fn ask_for(_: &target::Target) {}
 /// 诊断信息里要多说的，只有 Mac 有。
 pub fn state() -> String {
     String::new()
+}
+
+#[cfg(test)]
+mod tests {
+    use windows::Win32::System::Threading::{ABOVE_NORMAL_PRIORITY_CLASS, GetCurrentProcess, GetPriorityClass, NORMAL_PRIORITY_CLASS};
+
+    #[test]
+    fn other_programs_get_their_share_back_after_listening() {
+        let class = || unsafe { GetPriorityClass(GetCurrentProcess()) };
+        let hurry = crate::Hurry::up();
+        assert_eq!(class(), ABOVE_NORMAL_PRIORITY_CLASS.0);
+        drop(hurry);
+        assert_eq!(class(), NORMAL_PRIORITY_CLASS.0);
+    }
 }
