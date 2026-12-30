@@ -9,7 +9,7 @@ use rune::{
 
 use crate::frame::{BAR, EDGE, GAP, PAD_BOTTOM, PAD_X};
 use crate::setup;
-use crate::slip::{Aside, Guess, Phase, Press, Question, Slip};
+use crate::slip::{Aside, Guess, Old, Phase, Press, Question, Slip};
 
 mod sheet;
 
@@ -279,7 +279,7 @@ fn line(s: &Slip, ink: &Ink) -> El {
         .on_submit(|s: &mut Slip, _| (s.act)(Press::Enter))
         // 和终端、聊天软件一样：空着时按 ↑ 是上一句。纸上有字时，↑ 是移光标。
         .on_key_preview(|s: &mut Slip, event, _| {
-            let recalls = event.key == Key::Up && s.recalls();
+            let recalls = event.key == Key::Up && s.recalls().is_some();
             if recalls {
                 (s.act)(Press::Recall);
             }
@@ -459,8 +459,9 @@ fn more(s: &Slip) -> Option<(&'static str, &'static str, Press)> {
         && s.question.is_none()
         && setup::refines()
         && matches!(s.aside, None | Some(Aside::Checked(_)));
-    if s.recalls() {
-        Some((t!("slip.recall"), "↑", Press::Recall))
+    if let Some(old) = s.recalls() {
+        let label = if old == Old::Suggested { t!("slip.use_suggested") } else { t!("slip.recall") };
+        Some((label, "↑", Press::Recall))
     } else if s.offering() {
         Some((t!("slip.keep"), "0", Press::Keep))
     } else if s.mixed() {

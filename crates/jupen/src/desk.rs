@@ -25,7 +25,7 @@ use crate::guide::{self, Ask};
 use crate::habits::{self, Habits, Pair};
 use crate::hotkeys::{Heard, Hold, Hotkeys};
 use crate::install;
-use crate::live::{Act, Watcher};
+use crate::live::{Act, Grays, Watcher};
 use crate::pen::{DEMO_MINE, DEMO_TEACH, Lesson, Pen, Trouble};
 use crate::reader::{AGENT, EVERYONE};
 use crate::recent::{self, Recent, Talk};
@@ -245,6 +245,8 @@ pub struct Desk {
     pub watching: Arc<AtomicU64>,
     /// 刚换上的新版改了什么。等用户写成一句，顺口说一声。
     pub news: Option<String>,
+    /// 见过哪些输入框里的灰字。
+    pub grays: Grays,
 }
 
 impl Desk {
@@ -676,6 +678,10 @@ impl Desk {
             pen.warm_up();
             pen.prick_up_ears();
         }
+        // 要趁纸条还没拿走焦点时看。
+        let suggested = (blank && !to_clipboard && capture.target.kind == Kind::Normal)
+            .then(|| self.grays.suggestion(passage::look(), Instant::now()))
+            .flatten();
 
         self.show_live();
         let (usual, people) = (reader.clone(), self.habits.people());
@@ -720,6 +726,7 @@ impl Desk {
             self.keys.hold(match (reading, mixed) {
                 (false, _) => Hold::Slip { guesses: 0, offer: false },
                 // 里面也有中文，说不定是用户自己的：Tab 换成写英文。
+                    slip.suggested = suggested;
                 (true, true) => Hold::Live,
                 (true, false) => Hold::Escape,
             });

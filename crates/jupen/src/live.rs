@@ -212,6 +212,32 @@ impl Watch {
     }
 }
 
+/// 输入框空着时软件自己写上的灰字。Codex 和 Claude 会在那里建议下一句说什么，可多数软件写的是“在这里输入消息”，一直不变。
+/// 只在内存里记着见过哪些。
+#[derive(Default)]
+pub struct Grays(VecDeque<(String, Instant)>);
+
+impl Grays {
+    const MOST: usize = 24;
+    /// 过了这么久还是这一句，就不是建议。
+    const STALE: Duration = Duration::from_secs(5 * 60);
+
+    /// 这一眼看到的是不是一句值得提的建议。
+    pub fn suggestion(&mut self, look: Look, now: Instant) -> Option<String> {
+        let Look::At(passage) = look else { return None };
+        let alone = passage.all.is_some_and(|all| all.trim() == passage.text.trim());
+        if !passage.caret_first || !alone || passage.text.contains('\n') || !worth(&passage.text) {
+            return None;
+        }
+        if let Some((_, first)) = self.0.iter().find(|(text, _)| *text == passage.text) {
+            return (now.duration_since(*first) < Self::STALE).then_some(passage.text);
+        }
+        self.0.truncate(Self::MOST - 1);
+        self.0.push_front((passage.text.clone(), now));
+        Some(passage.text)
+    }
+}
+
 /// 值不值得译：中文，有几个字。
 fn worth(text: &str) -> bool {
     let chinese = text.chars().filter(|c| ('\u{3400}'..='\u{9fff}').contains(c)).count();
@@ -307,6 +333,22 @@ mod tests {
         let mut watch = blank();
         watch.see(one(DEAR), true);
         assert_eq!(watch.see(hint(true), true), Act::Away, "第一次见到的提示字，靠光标也认得");
+    }
+
+    #[test]
+    fn a_gray_suggestion_is_offered_but_a_fixed_hint_soon_is_not() {
+        let gray = |text: &str| {
+            let Look::At(passage) = one(text) else { unreachable!() };
+            Look::At(Passage { caret_first: true, ..passage })
+        };
+        let (mut grays, now) = (Grays::default(), Instant::now());
+        let later = now + Grays::STALE;
+        assert_eq!(grays.suggestion(gray("把登录测试跑一遍"), now).as_deref(), Some("把登录测试跑一遍"));
+        assert_eq!(grays.suggestion(gray("把登录测试跑一遍"), now).as_deref(), Some("把登录测试跑一遍"), "再按一次还在");
+        assert_eq!(grays.suggestion(gray("把登录测试跑一遍"), later), None, "一直不变的是提示字");
+        assert!(grays.suggestion(gray("顺便把文档也更新一下"), later).is_some());
+        assert_eq!(grays.suggestion(one("用户自己写的一句话"), now), None);
+        assert_eq!(grays.suggestion(gray("Ask Codex anything"), now), None);
     }
 
     #[test]

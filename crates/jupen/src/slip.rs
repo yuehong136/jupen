@@ -319,6 +319,15 @@ impl Kept {
     }
 }
 
+/// 空白纸条上按 ↑ 能拿来的一句。
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Old {
+    /// 软件在输入框里用灰字建议的下一句，Codex 和 Claude 都会给。
+    Suggested,
+    /// 上次没写进去的那句。
+    Last,
+}
+
 pub struct Slip {
     pub phase: Phase,
     pub frame: Frame,
@@ -378,6 +387,10 @@ pub struct Slip {
     /// 这张纸条能打字。不能打字的，话只能留给下一张。
     types: bool,
     kept: Kept,
+    /// 输入框里的灰字建议。只提一句，用不用由用户定。
+    pub suggested: Option<String>,
+    /// 按 ↑ 拿来的那句，用来认出纸上的字动过没有。
+    placed: Option<(Old, String)>,
     /// 按钮和按键走同一条路：都交给调度线程。
     pub act: Box<dyn Fn(Press)>,
 }
@@ -440,12 +453,15 @@ impl Slip {
             focused: Cell::default(),
             types,
             kept,
+            suggested: None,
+            placed: None,
             act: Box::new(act),
         }
     }
 
     fn clear(&mut self) {
         self.source.clear();
+        (self.suggested, self.placed) = (None, None);
         self.typing = TextEdit::new("");
         self.draft.clear();
         self.english.clear();
@@ -551,13 +567,17 @@ impl Slip {
         self.write_on(String::new());
     }
 
-    /// 纸还空着，上次那句能拿回来。
-    pub fn recalls(&self) -> bool {
-        self.phase == Phase::Composing
-            && self.ear.is_none()
-            && self.typing.text.is_empty()
-            && self.typing.preedit().is_none()
-            && !self.kept.is_empty()
+    /// 按 ↑ 会拿来哪一句。纸空着，或者纸上是刚拿来、还没动过的，才算。
+    pub fn recalls(&self) -> Option<Old> {
+        let text = &self.typing.text;
+        let untouched = text.is_empty() || self.placed.as_ref().is_some_and(|(_, placed)| placed == text);
+        if self.phase != Phase::Composing || self.ear.is_some() || self.typing.preedit().is_some() || !untouched {
+            None
+        } else if self.suggested.is_some() {
+            Some(Old::Suggested)
+        } else {
+            (!self.kept.is_empty()).then_some(Old::Last)
+        }
     }
 
     /// 纸条上放着这些字，等用户接着写。
@@ -579,7 +599,9 @@ impl Slip {
             Phase::Draft | Phase::Polishing | Phase::Marking | Phase::Ready | Phase::Revising if self.own => self.source.clone(),
             _ => String::new(),
         };
-        if !words.is_empty() {
+        // 拿来看了一眼、没动过的建议，不是用户自己的话。
+        let borrowed = self.placed.take().is_some_and(|(old, placed)| old == Old::Suggested && placed == words);
+        if !words.is_empty() && !borrowed {
             self.kept.put(words);
         }
         self.phase = Phase::Hidden;
@@ -1056,9 +1078,14 @@ impl Slip {
                 Todo::Swapped { chinese: guess.source.clone(), chosen, english: self.english.clone() }
             }
             (Press::Guess(index), Phase::Ready) if self.mending() == Some(index) => self.mend(),
-            (Press::Recall, _) if self.recalls() => {
-                let words = self.kept.take().unwrap_or_default();
-                self.write_on(words);
+            (Press::Recall, _) if let Some(old) = self.recalls() => {
+                let words = match old {
+                    Old::Suggested => self.suggested.take(),
+                    Old::Last => self.kept.take(),
+                }
+                .unwrap_or_default();
+                self.write_on(words.clone());
+                self.placed = Some((old, words));
                 Todo::Nothing
             }
             (Press::Keep, _) if self.offering() => {
@@ -1181,6 +1208,9 @@ impl Slip {
 
     /// 空白纸条上的提示。
     pub fn invitation(&self) -> String {
+        if let Some(words) = &self.suggested {
+            return t!("slip.suggested", what = words);
+        }
         let what = if self.replying_to.is_some() { t!("slip.invite_reply") } else { t!("slip.invite") };
         if setup::hears() { t!("slip.invite_hold", what = what, key = setup::now().hotkey) } else { what.into() }
     }
@@ -1351,9 +1381,9 @@ mod tests {
         s.leave();
         s.compose();
         assert_eq!(s.typing.text, "", "纸是空的，来说别的就直接打");
-        assert!(s.recalls());
+        assert_eq!(s.recalls(), Some(Old::Last));
         s.press(Press::Recall);
-        assert_eq!((s.typing.text.as_str(), s.recalls()), ("尾款这两天安排一下", false), "按 ↑ 拿回来");
+        assert_eq!((s.typing.text.as_str(), s.recalls()), ("尾款这两天安排一下", None), "按 ↑ 拿回来");
 
         // 断了网：字回到纸上，再按一次 Enter 就是重试。
         assert!(matches!(s.press(Press::Enter), Todo::Translate(_)));
@@ -1374,14 +1404,38 @@ mod tests {
         s.press(Press::Escape);
         s.leave();
         s.compose();
-        assert!(!s.recalls());
+        assert_eq!(s.recalls(), None);
         s.typing.text = "好的".into();
         s.press(Press::Enter);
         s.take(Step::Final("OK".into()));
         s.press(Press::Enter);
         s.leave();
         s.compose();
-        assert!(!s.recalls());
+        assert_eq!(s.recalls(), None);
+    }
+
+    #[test]
+    fn a_suggestion_in_the_box_is_offered_never_typed_for_you() {
+        let mut s = slip();
+        s.kept.put("尾款这两天安排一下".into());
+        s.compose();
+        s.suggested = Some("把登录测试跑一遍".into());
+        assert_eq!((s.typing.text.as_str(), s.recalls()), ("", Some(Old::Suggested)), "纸还是空的");
+        assert!(s.invitation().contains("把登录测试跑一遍"), "纸条盖住了灰字，所以在提示里说清是哪句");
+        assert_eq!(s.press(Press::Enter), Todo::Nothing, "没按 ↑ 就不算");
+        s.press(Press::Recall);
+        assert_eq!((s.typing.text.as_str(), s.recalls()), ("把登录测试跑一遍", Some(Old::Last)), "再按 ↑ 是上次那句");
+        s.leave();
+        s.compose();
+        assert_eq!(s.recalls(), Some(Old::Last), "没用的建议不留");
+        s.press(Press::Recall);
+        assert_eq!(s.typing.text, "尾款这两天安排一下");
+
+        s.compose();
+        s.suggested = Some("把登录测试跑一遍".into());
+        s.press(Press::Recall);
+        let Todo::Translate(task) = s.press(Press::Enter) else { panic!() };
+        assert_eq!(task.source, "把登录测试跑一遍");
     }
 
     #[test]

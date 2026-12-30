@@ -335,6 +335,8 @@
   "update.missing": "找不到新版",
   "update.touched": "备好的新版被动过，没有换",
   "update.lost": "找不到自己在哪",
+  "slip.suggested": "建议：{{what}}",
+  "slip.use_suggested": "用这句建议",
   "update.readonly": "这个文件夹不让改，去下载页重新装一次",
   "update.rolled_back": "新版没启动起来，已经换回来了",
   "update.arrived": "已经换上 {{version}}",

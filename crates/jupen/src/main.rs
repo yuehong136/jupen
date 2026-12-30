@@ -475,6 +475,7 @@ fn app() {
             recent: Default::default(),
             source: Default::default(),
             watching: Default::default(),
+            grays: Default::default(),
             used: None,
             news,
         };

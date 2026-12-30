@@ -335,6 +335,8 @@
   "update.missing": "Couldn’t find the new version",
   "update.touched": "The downloaded version was altered, so nothing changed",
   "update.lost": "Couldn’t find where Jupen is installed",
+  "slip.suggested": "Suggested: {{what}}",
+  "slip.use_suggested": "Use it",
   "update.readonly": "This folder can’t be changed. Install again from the download page",
   "update.rolled_back": "The new version didn’t start, so the old one is back",
   "update.arrived": "Updated to {{version}}",

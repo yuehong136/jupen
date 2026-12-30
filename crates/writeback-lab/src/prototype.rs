@@ -846,6 +846,25 @@ impl Walk {
 /// `part`：`speed`、`write`、`recall`、`type`、`talk`、`screens`，不写就全跑。`real` 要联网，只有点名才跑。
 /// `kind`：测试窗口的种类。`edit` 什么都肯说；`mute` 像微信，不让看输入框里的字。
 /// `lead`：空白纸条出现后，过多久开始打字。
+/// 在这个窗口里打开空白纸条，按 ↑ 拿来输入框里的灰字建议，写进去。返回纸条送去译的原文。
+pub fn suggested(path: &str, window: windows::Win32::Foundation::HWND) -> Result<String, String> {
+    let prototype = Prototype::start(path, "--demo", &[])?;
+    stage::bring_to_front(window)?;
+    keys::send(&[keys::event(VK_MENU, false), keys::event(prototype.summon, false)]);
+    thread::sleep(Duration::from_millis(60));
+    keys::send(&[keys::event(prototype.summon, true), keys::event(VK_MENU, true)]);
+    prototype.hear("露面 ", Duration::from_secs(5))?;
+    thread::sleep(Duration::from_millis(250));
+    stage::tap(VK_UP);
+    thread::sleep(Duration::from_millis(150));
+    stage::tap(VK_RETURN);
+    let source = prototype.hear("原文：", Duration::from_secs(3))?;
+    thread::sleep(Duration::from_millis(3500));
+    stage::tap(VK_RETURN);
+    thread::sleep(Duration::from_millis(1500));
+    Ok(source)
+}
+
 pub fn walk(path: &str, kind: &str, part: Option<&str>, rounds: usize, lead: Duration, shots: Option<&str>) -> Result<bool, String> {
     let wants = |name: &str| part.is_none_or(|part| part == name);
     let more: &[&str] = match part {

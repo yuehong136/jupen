@@ -51,6 +51,12 @@ pub fn main() -> ExitCode {
             Ok(true)
         }),
         "press" => press(&options),
+        "suggested" => options.window().and_then(|window| {
+            prototype::suggested(options.get("app").ok_or("缺少 --app")?, window).map(|heard| {
+                println!("{}", json!({ "source": heard }));
+                true
+            })
+        }),
         "pick" => options.window().and_then(|window| {
             stage::bring_to_front(window)?;
             let text = options.get("text").ok_or("缺少 --text")?;
