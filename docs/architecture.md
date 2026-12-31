@@ -141,7 +141,7 @@ After an update the old program stays for a moment and watches. If the new one d
 `jupen guard` is a hook. An agent runs it before each command and hands it the command as JSON. `outgoing/command.rs` works out, without running anything, whether the command would post words as the user: a pull request, an issue, a comment, a release, or commit messages pushed to the main branch. If not, it leaves without a word. If so, `outgoing.rs` opens a sheet in the corner with the words in Chinese, red where the agent promised or claimed something for the user.
 
 - **It only ever says no.** Letting something go means printing nothing, so the agent’s own permission rules still apply.
-- **It never takes the keyboard.** The sheet gets it when the user clicks. A click in the first 0.7 seconds after “发” appears does not count.
+- **It never takes the keyboard.** The sheet gets it when the user clicks. AppKit would hand it over as soon as the panel appears, so on a Mac the panel says it cannot take keys until then (`mac/click.rs`). A click in the first 0.7 seconds after “发” appears does not count.
 - **Nobody there means no.** After three minutes without a touch, or with the screen locked, the agent is told to go on with other work.
 - **What it cannot read, it does not guess.** If the text comes from a program or an editor, the agent is asked to write it out in the command.
 

@@ -10,7 +10,8 @@ export RUNE_CREDENTIALS=memory
 say() { echo "$*" | tee -a "$out/说了什么.txt"; }
 must() { case "$2" in $3) say "对：$1" ;; *) say "不对：$1。实际是：$2"; bad=1 ;; esac; }
 press() { osascript -e "tell application \"System Events\" to $1" || say "按不了键：$1"; }
-typed() { osascript -e 'tell application "System Events" to value of text area 1 of scroll area 1 of window 1 of process "TextEdit"' 2>&1; }
+# “文本编辑”会自己把句首改成大写，比的时候都按小写。
+typed() { osascript -e 'tell application "System Events" to value of text area 1 of scroll area 1 of window 1 of process "TextEdit"' 2>&1 | tr A-Z a-z; }
 
 # 用户正在别处打字。慢的机器上，“文本编辑”第一次打开要好几分钟。
 text=$(mktemp -d)/typing.txt
@@ -72,5 +73,5 @@ screencapture -x "$out/打了一句.png"
 press 'key code 36'
 answered '打一句就让它改，原话带到' '*deny*drop Friday*'
 must '说要改什么时，字没漏进原来的软件' "$(typed | tr '\n' '/')" 'typing on/still here*'
-case "$(typed)" in *Friday*) say '不对：漏进去了'; bad=1 ;; esac
+case "$(typed)" in *friday*) say '不对：漏进去了'; bad=1 ;; esac
 exit $bad
