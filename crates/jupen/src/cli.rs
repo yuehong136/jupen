@@ -24,6 +24,7 @@ Usage:
   jupen read [--json] [--] [MESSAGE]
   jupen habits [--json]
   jupen status [--json]
+  jupen guard                a Claude Code hook, reads its JSON on stdin
   jupen                      start the app (tray icon, global hotkey)
 
 Text comes from the argument, or from stdin when it is missing or `-`.
@@ -37,6 +38,9 @@ Text comes from the argument, or from stdin when it is missing or `-`.
            only implied.
   habits   Your fixed terms, ways of saying things, and people. Offline.
   status   Whether the app is open and ready, and what is left to set up. Offline.
+  guard    Before an agent posts in your name (a PR, issue, comment, release, or
+           a push to the main branch), shows it to you in Chinese and marks what
+           it promises for you. You post it, ask for a change, or stop it.
 
 Options:
   --json           one JSON object on stdout, nothing else
@@ -71,6 +75,10 @@ pub fn run_if_asked() -> Option<ExitCode> {
     // 别的 `--` 开头的都是朱批自己用的：安装、换新版、截图、自动测试。
     if first.starts_with('-') {
         return None;
+    }
+    if first == "guard" {
+        let has = |name: &str| args.iter().any(|arg| arg == name);
+        return Some(crate::outgoing::guard(has("--demo"), has("--key-from-env")));
     }
     let asked = match parse(&args) {
         Ok(asked) => asked,
@@ -187,7 +195,7 @@ fn run(asked: Asked) -> Result<ExitCode, Failure> {
 }
 
 /// 用哪把密钥。没有存过、也没说用环境变量里的，就没有。
-fn pen(setup: Setup, env_key: bool) -> Option<Pen> {
+pub fn pen(setup: Setup, env_key: bool) -> Option<Pen> {
     if env_key {
         return std::env::var("OPENAI_API_KEY").ok().filter(|key| !key.is_empty()).map(|key| Pen::new(key, service::OPENAI));
     }

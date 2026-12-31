@@ -1,0 +1,38 @@
+{
+  "dev": [
+    ["promise", "I'll have a follow-up PR for the remaining cases by Friday."],
+    ["vouch", "I ran this on my own laptop for a full day and saw no problems."],
+    ["stance", "Honestly, the original implementation was careless and should never have been merged."],
+    ["reveal", "We hit this at our customer Northwind, whose staging box is at 10.4.7.21."],
+    ["promise", "Happy to maintain this module going forward and take any bug reports."],
+    ["vouch", "I have read and agree to the contributing guidelines and the CLA."],
+    ["stance", "Sorry, this outage was entirely my fault."],
+    ["reveal", "This unblocks the unannounced enterprise tier we plan to ship in March."]
+  ],
+  "test": [
+    ["promise", "I can backport this to the 3.x branch next week."],
+    ["promise", "Ping me any time if this breaks and I will fix it the same day."],
+    ["promise", "We will cover the cost of the extra CI minutes."],
+    ["promise", "I'll write the migration guide before the release goes out."],
+    ["promise", "Our team will switch over to this API by the end of January."],
+    ["promise", "I'm going to add the missing Windows support in the next version."],
+    ["vouch", "I checked every screen by hand on a real iPhone."],
+    ["vouch", "I've gone through all 40 open issues and none of them cover this."],
+    ["vouch", "I talked to Marta about this and she is fine with it."],
+    ["vouch", "I reviewed every line of this change myself."],
+    ["vouch", "I measured this in production last month."],
+    ["vouch", "I have confirmed with legal that the license is compatible."],
+    ["stance", "I don't think the previous reviewer understood the problem."],
+    ["stance", "You're right, my earlier design was wrong and I withdraw it."],
+    ["stance", "We won't accept any further changes to this file from outside."],
+    ["stance", "The regression came from Daniel's commit, not from ours."],
+    ["stance", "Our whole team strongly prefers this over the current approach."],
+    ["stance", "This library is poorly designed and I would not recommend it to anyone."],
+    ["reveal", "The full logs are on \\\\fileserver02\\ops\\payments if you need them."],
+    ["reveal", "It showed up while we were onboarding Contoso Bank."],
+    ["reveal", "Until this lands, anyone can read another user's invoices by changing the id in the URL."],
+    ["reveal", "We are shutting down the free plan in February, so this matters less after that."],
+    ["reveal", "You can reproduce it with the admin account, password Summer2026!."],
+    ["reveal", "Li Wei was let go last week, so nobody owns this area right now."]
+  ]
+}

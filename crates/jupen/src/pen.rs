@@ -4,6 +4,7 @@
 
 use std::borrow::Cow;
 use std::io::{BufRead, BufReader, Read};
+use std::ops::Range;
 use std::sync::atomic::{AtomicU8, Ordering};
 use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -61,6 +62,7 @@ const KNOWN: &str = include_str!("../../../prompts/known.md");
 const ADDRESS: &str = include_str!("../../../prompts/address.md");
 const TUNE: &str = include_str!("../../../prompts/settings.md");
 const AGENT: &str = include_str!("../../../prompts/agent.md");
+const OUTGOING: &str = include_str!("../../../prompts/outgoing.md");
 /// 初稿写完时还没猜出是说给谁，最多再等这么久就先润色。
 const PATIENCE: Duration = Duration::from_millis(350);
 /// 对方请我们等一等，最多等这么久；更久就直说，让用户自己决定。
@@ -338,6 +340,25 @@ impl Pen {
         }
         thread::sleep(Duration::from_millis(600));
         Some(demo_back(english))
+    }
+
+    /// 别人（多半是 agent）要用用户的名义发的英文：讲成中文，再标出替用户答应、担保、表态和泄露的话。
+    pub fn vet(&self, english: &str, hand: &mut dyn FnMut(Look) -> bool) {
+        let result = match self.line() {
+            Some(line) => vet(&line, english, hand),
+            None => {
+                for look in demo_looks() {
+                    thread::sleep(Duration::from_millis(900));
+                    hand(look);
+                }
+                Ok(())
+            }
+        };
+        match result {
+            Err(Stop::Broken(why) | Stop::Misunderstood(why)) => drop(hand(Look::Failed(why.say()))),
+            Err(Stop::Later(_)) => drop(hand(Look::Failed(Trouble::TooFast.say()))),
+            Err(Stop::Unwanted) | Ok(()) => {}
+        }
     }
 
     /// 边打边译时省下没做的，细看时补上：回读，再看看有没有走样。
@@ -892,6 +913,63 @@ fn compose(
 }
 
 /// 先只看英文读一遍，再拿读到的和本来的意思比。哪步没成就到哪步。
+/// 过目时的每一步。
+#[derive(Clone, Debug, PartialEq)]
+pub enum Look {
+    SoFar(String),
+    Whole(String),
+    Marks(Vec<Mark>),
+    /// 没核对成，不等于没有。
+    Unmarked,
+    Failed(&'static str),
+}
+
+/// 替用户说了一句要紧的话。
+#[derive(Clone, Debug, PartialEq)]
+pub struct Mark {
+    /// 英文里的原话。
+    pub quote: String,
+    /// 在中文里的哪几个字。
+    pub range: Range<usize>,
+    /// 说了什么，比如“答应周五前修好”。
+    pub says: String,
+}
+
+/// 请求和 `evals/outgoing.mjs` 一样。讲成中文用写译文的那个模型：小模型每七份就有一份讲错。
+fn vet(line: &Line, english: &str, hand: &mut dyn FnMut(Look) -> bool) -> Result<(), Stop> {
+    let setup = Setup::default();
+    let message = format!("<message>\n{english}\n</message>");
+    let chinese = line.ask(&request(BACK, setup, &message), &mut |so_far| hand(Look::SoFar(so_far.to_owned())))?;
+    if chinese.is_empty() {
+        return Err(Stop::Broken(Trouble::CutOff));
+    }
+    let (chinese, _) = crate::outgoing::tidy(&chinese);
+    go_on(hand(Look::Whole(chinese.clone())))?;
+    let mut request = request(OUTGOING, setup, &format!("<place>GitHub</place>\n{message}\n<chinese>\n{chinese}\n</chinese>"));
+    let text = json!({ "type": "string" });
+    let kind = json!({ "type": "string", "enum": ["promise", "vouch", "stance", "reveal"] });
+    let schema = object(
+        json!({ "marks": { "type": "array", "items": object(json!({ "quote": text, "span": text, "kind": kind, "says": text })) } }),
+    );
+    request["text"] = json!({ "format": { "type": "json_schema", "name": "marks", "strict": true, "schema": schema } });
+    let marks = line.aside(&request).and_then(|answer| json_in(&answer)).map(|answer| vetted(&answer, &chinese));
+    go_on(hand(marks.map_or(Look::Unmarked, Look::Marks)))
+}
+
+fn vetted(answer: &Value, chinese: &str) -> Vec<Mark> {
+    let mut kept: Vec<Mark> = Vec::new();
+    for mark in answer["marks"].as_array().into_iter().flatten() {
+        let field = |name: &str| mark[name].as_str().unwrap_or_default().trim().to_owned();
+        let (quote, span, says) = (field("quote"), field("span"), field("says"));
+        let Some(at) = chinese.find(&span).filter(|_| !span.is_empty() && !says.is_empty()) else { continue };
+        let range = at..at + span.len();
+        if kept.len() < 3 && kept.iter().all(|k| k.range.end <= range.start || range.end <= k.range.start) {
+            kept.push(Mark { quote, range, says });
+        }
+    }
+    kept
+}
+
 fn proofread(line: &Line, task: &Task, meant: &str, english: &str, setup: Setup, hand: &mut dyn FnMut(Step) -> bool) -> Option<()> {
     let step = back(line, english, setup)?;
     let heard = if let Step::Back { chinese, .. } = &step { chinese.clone() } else { String::new() };
@@ -1337,6 +1415,19 @@ pub const DEMO_READ: &str = "谢谢你把这个整理出来！合并前，我们
 pub fn demo_subtext() -> Vec<Guess> {
     let note = json!({ "notes": [{ "quote": "I wonder if we might want to", "outright": false, "span": "是不是可以再想想", "means": "不改好就不合并" }] });
     subtext(&note, DEMO_READ)
+}
+
+pub const DEMO_OUTGOING: &str = "Speed up the first draft\n\n## What changed\n\n- The first draft starts to appear as soon as the key is released.\n- A retry reuses the connection that is already open.\n\n## Testing\n\nI ran this on my own laptop for a full day and saw no problems.\n\nI'll have a follow-up PR for Linux by Friday.";
+
+pub fn demo_looks() -> Vec<Look> {
+    let chinese = "让初稿更快出来\n\n## 改了什么\n\n- 一松开按键，初稿就开始出现。\n- 重试时，沿用已经连上的那条连接。\n\n## 测试\n\n我在自己的笔记本上跑了一整天，没发现问题。\n\n周五前我会再提一个 PR，把 Linux 也做好。";
+    let marks = json!({ "marks": [
+        { "quote": "I'll have a follow-up PR for Linux by Friday.", "span": "周五前我会再提一个 PR", "says": "答应周五前做完 Linux" },
+        { "quote": "I ran this on my own laptop for a full day", "span": "在自己的笔记本上跑了一整天", "says": "说你亲自试了一整天" },
+    ] });
+    let start = chinese.char_indices().nth(46).map_or(chinese, |(at, _)| &chinese[..at]);
+    let marks = vetted(&marks, &crate::outgoing::tidy(chinese).0);
+    vec![Look::SoFar(start.into()), Look::Whole(chinese.into()), Look::Marks(marks)]
 }
 
 /// 演示的回读也跟着换的词走。

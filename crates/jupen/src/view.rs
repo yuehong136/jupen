@@ -104,7 +104,7 @@ const LARGE: TextStyle = TextStyle { line_height: 58.0, tracking: -0.21, ..TextS
 const READING: TextStyle = TextStyle { line_height: 40.0, ..TextStyle::new(18.0, 400.0) };
 /// 边打边译的英文挨着正在打的字，小一号，不抢眼。
 const ALONG: TextStyle = TextStyle { line_height: 44.0, ..TextStyle::new(17.0, 500.0) };
-const BRUSH: TextStyle = TextStyle { family: Family::Named(KAI), line_height: 19.0, ..TextStyle::new(17.0, 400.0) };
+pub const BRUSH: TextStyle = TextStyle { family: Family::Named(KAI), line_height: 19.0, ..TextStyle::new(17.0, 400.0) };
 /// Mac 上的楷体是要另外下载的：一提它的名字，系统就弹窗问要不要下载，程序也停在那里等。所以只用自己带的。
 const KAI: &str = if cfg!(target_os = "macos") { "Jupen Kai" } else { "KaiTi, Jupen Kai" };
 const TYPING: TextStyle = TextStyle { line_height: 32.0, ..TextStyle::new(20.0, 400.0) };
@@ -312,7 +312,7 @@ fn question(asked: &Question, ink: &Ink) -> El {
 }
 
 /// 墨条上的朱色，比纸上的亮一些才看得清。
-const RED_ON_INK: u32 = 0xFF7A63;
+pub const RED_ON_INK: u32 = 0xFF7A63;
 
 /// 说给谁听。点一下或按 Tab 换下一个。名字下面画墨线是用户定的，画朱线是朱批从话里猜的。
 fn reader(s: &Slip, height: f32, [strong, quiet, red]: [Color; 3], over: Color) -> El {

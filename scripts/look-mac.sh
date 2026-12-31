@@ -171,4 +171,48 @@ sleep 1
 heard '按 0 才记住' 记住： '*老板 → boss'
 press 'key code 53'
 kill $demo
+
+# agent 要发字：弹出来不抢键盘，点得动，三种选择各回各的话。
+cat >"$out/click.js" <<'END'
+ObjC.import('CoreGraphics')
+function run([right, up]) {
+  const all = ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo($.kCGWindowListOptionOnScreenOnly, 0)))
+  const it = all.filter(w => /jupen/i.test(w.kCGWindowOwnerName) && w.kCGWindowBounds.Width > 400)[0]
+  if (!it) return '没有窗口：' + all.map(w => w.kCGWindowOwnerName).join(' ')
+  const { X, Y, Width, Height } = it.kCGWindowBounds, at = $.CGPointMake(X + Width - right, Y + Height - up)
+  for (const kind of [$.kCGEventMouseMoved, $.kCGEventLeftMouseDown, $.kCGEventLeftMouseUp]) {
+    $.CGEventPost($.kCGHIDEventTap, $.CGEventCreateMouseEvent($(), kind, at, 0))
+    delay(0.2)
+  }
+  return [X, Y, Width, Height].join(' ')
+}
+END
+click() { say "点在 $(osascript -l JavaScript "$out/click.js" "$@" 2>&1)"; }
+front() { osascript -e 'tell application "System Events" to name of first process whose frontmost is true' 2>&1; }
+asks() {
+  press 'key code 56'
+  was=$(front)
+  printf '%s' '{"tool_name":"Bash","tool_use_id":"'"$1"'","cwd":"/","tool_input":{"command":"gh pr create --title \"Speed up the first draft\" --body \"I will finish Linux by Friday, promise.\""}}' >"$out/ask.json"
+  "$app" guard --demo <"$out/ask.json" >"$out/答.json" 2>"$out/过目-$1.log" &
+  guard=$!
+  shot 8 "9-过目-$1"
+  must "过目-$1：弹出来没抢到最前面" "$(front)" "$was"
+}
+answered() {
+  for _ in 1 2 3 4 5 6 7 8 9 10; do kill -0 $guard 2>/dev/null || break; sleep 1; done
+  kill $guard 2>/dev/null && { say '不对：选完没有收起'; bad=1; }
+  must "$1" "答：$(cat "$out/答.json")" "$2"
+}
+asks 发
+click 76 54
+answered '点“发”就放行，什么也不说' '答：'
+asks 不发
+click 114 54
+answered '点“不发”就拦下' '*deny*does not want it posted*'
+asks 要改
+click 400 54
+press 'keystroke "drop Friday"'
+shot 1 9-过目-打了一句
+press 'key code 36'
+answered '打一句就让它改，原话带到' '*deny*drop Friday*'
 exit $bad

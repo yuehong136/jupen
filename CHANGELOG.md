@@ -4,6 +4,14 @@ What changed in each version, in English and then in Chinese. Both go on the rel
 
 先写英文，再在“### 中文”下面写中文，写用户看得懂的话。“- ”开头的几条会显示在装好的朱批的更新提示里，跟着界面的语言。
 
+## Unreleased
+
+- For trying out: when Claude Code is about to post in your name, Jupen can show it to you in Chinese first, with what it promises or claims for you in red. Let it go, say what to change, or stop it. You add the hook yourself: see “Before it goes out” in [docs/architecture.md](docs/architecture.md)
+
+### 中文
+
+- 试用：Claude Code 要用你的名义发 PR、issue、评论、发布说明，或者往主分支推提交时，朱批可以先用中文给你看，替你答应的、替你说的标红。可以发，可以说要改什么，也可以不发。要自己接上，办法见 [docs/architecture.md](docs/architecture.md) 的 “Before it goes out”
+
 ## 0.1.6
 
 - Settings is one page you can talk to. Type “以后给客户都软一点”, or hold `Alt E` and say it. What would change is marked in red, and your sentence on the page is rewritten the new way to show you. `Enter` keeps it, `Esc` drops it, and it can be undone. A short word such as “开机” finds the row

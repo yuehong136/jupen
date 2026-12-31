@@ -10,6 +10,7 @@ Every prompt Jupen uses. They are compiled into the app (`crates/jupen/src/pen.r
 | Ask one question | `ask` |
 | Say how it reads, and where that is not what you said | `back`, `drift` |
 | Refine on request | `refine` |
+| Point out what an agent is about to say in the user’s name | `outgoing`, after `back` |
 | Spoken input and spoken changes | `spoken`, `notes`, `revise` |
 | Read their message, then answer | `read`, `subtext`, `reply` |
 | Work out who it is for | `who`, `audiences.json` |

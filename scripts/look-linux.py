@@ -438,6 +438,55 @@ def around():
     it.close()
 
 
+def guard():
+    """agent 要发字：弹出来不抢键盘，点得动，三种选择各回各的话。"""
+    app = Window("text")
+    app.set(LINES)
+    focus = lambda: sp.run(["xdotool", "getwindowfocus"], capture_output=True, text=True).stdout.strip()
+    asked = {"tool_name": "Bash", "cwd": "/", "tool_input": {"command": "gh pr create --title 'Speed up the first draft' --body 'I will finish Linux by Friday, promise.'"}}
+
+    def choose(name, act):
+        keys("shift")
+        before = focus()
+        it = sp.Popen([JUPEN, "guard", "--demo"], stdin=sp.PIPE, stdout=sp.PIPE, stderr=open(f"{OUT}/过目-{name}.log", "w"), text=True)
+        it.stdin.write(json.dumps({**asked, "tool_use_id": name}))
+        it.stdin.close()
+        time.sleep(6)
+        shot(f"过目-{name}")
+        check(f"过目-{name}：弹出来没抢键盘", focus() == before, f"{before} → {focus()}")
+        act()
+        try:
+            it.wait(8)
+        except sp.TimeoutExpired:
+            it.kill()
+            check(f"过目-{name}：选完就收起", False)
+        return it.stdout.read()
+
+    # 纸贴着右下角，按钮在墨条上。
+    def click(right, up):
+        run_ = lambda *what: sp.run(["xdotool", *what])
+        run_("mousemove", str(1600 - right), str(1000 - up))
+        time.sleep(0.3)
+        run_("click", "1")
+        time.sleep(0.3)
+
+    def wish():
+        click(400, 54)
+        sp.run(["xdotool", "type", "--delay", "40", "drop Friday"])
+        time.sleep(0.5)
+        shot("过目-打了一句")
+        keys("Return")
+
+    out = choose("发", lambda: click(76, 54))
+    check("点“发”就放行，什么也不说", out == "", out)
+    out = choose("不发", lambda: click(114, 54))
+    check("点“不发”就拦下", '"deny"' in out and "does not want it posted" in out, out)
+    out = choose("要改", wish)
+    check("打一句就让它改，原话带到", '"deny"' in out and "drop Friday" in out, out)
+    check("字没漏进原来的窗口", app.text() == LINES + "\n" or app.text() == LINES, repr(app.text()))
+    app.close()
+
+
 def unseen():
     """没有显卡驱动，纸条画不出来：不能悄悄把按键拿走。"""
     none = {"VK_DRIVER_FILES": "/none", "VK_ICD_FILENAMES": "/none", "__EGL_VENDOR_LIBRARY_FILENAMES": "/none"}
@@ -456,7 +505,7 @@ def unseen():
 
 manager = sp.Popen(["openbox"], stderr=sp.DEVNULL)
 time.sleep(1)
-for part in (fields, slip, blank, chinese, around, unseen):
+for part in (fields, slip, blank, chinese, around, guard, unseen):
     if part.__name__ in (sys.argv[4:] or [part.__name__]):
         part()
 manager.kill()

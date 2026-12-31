@@ -30,6 +30,7 @@ mod install;
 mod leave;
 mod live;
 mod logo;
+mod outgoing;
 mod pasted;
 #[cfg(windows)]
 mod path;
@@ -439,6 +440,7 @@ fn app() {
             guide::ready(app.overlay(spec.scenes(GUIDE_SCENES), guide::Guide::new()));
         }
         if still {
+            app.overlay(outgoing::sheet::spec().scenes(outgoing::sheet::SCENES), outgoing::sheet::still());
             return vec![
                 WindowSpec::from_app("main", app).into(),
                 #[cfg(windows)]
