@@ -22,7 +22,8 @@ function Find-Window([scriptblock]$Test) {
         }
     }
 }
-function Wait-For([scriptblock]$What) { foreach ($i in 1..80) { $got = & $What; if ($got) { return $got }; Start-Sleep -Milliseconds 100 } }
+# 没有显卡的机器上，开第一个窗口要十来秒。
+function Wait-For([scriptblock]$What) { foreach ($i in 1..300) { $got = & $What; if ($got) { return $got }; Start-Sleep -Milliseconds 100 } }
 $button = $null
 if ($Press) {
     # 可能同时开着几个窗口，也可能刚启动，每次都重新找。

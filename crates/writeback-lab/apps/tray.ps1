@@ -103,6 +103,8 @@ function Test-Feather([string]$save) {
   $red -gt 10
 }
 
+# 全新的系统里还没有这一项。
+if (!(Test-Path $run)) { [void](New-Item $run) }
 if ((Get-Item $run).GetValueNames() -contains $entry) { throw "启动项里已经有 $entry，先看看是谁留下的" }
 $mouse = [System.Drawing.Point]::Empty; [void][Z.U]::GetCursorPos([ref]$mouse)
 $App = (Resolve-Path $App).Path
@@ -119,7 +121,8 @@ try {
   Say ($null -ne $icon) "托盘里有图标：$($icon.Current.Name)"
 
   Click $icon
-  $window = Wait-For { Find-Window } 6000
+  # 没有显卡的机器上，开第一个窗口要十来秒。
+  $window = Wait-For { Find-Window } 30000
   Say ($null -ne $window) '左键点图标，打开设置窗口'
   Say ([bool](Wait-For { Test-Feather "$Shot-bar.png" } 5000)) '任务栏上是朱批的羽毛，不是默认图标'
   if (!$window) { $root.FindAll($T::Children, (Where-Is $A::ProcessIdProperty $p.Id)) | ForEach-Object { "      它的窗口：$($_.Current.Name) $($_.Current.ClassName) $($_.Current.BoundingRectangle) 隐藏 $($_.Current.IsOffscreen)" }; Get-Content "$env:TEMP\jupen-tray.txt" -Encoding utf8; throw '后面的都要用这个窗口，先停' }

@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [slip, browsers]
+        part: [slip, browsers, install]
     runs-on: windows-2025
     timeout-minutes: 60
     defaults:

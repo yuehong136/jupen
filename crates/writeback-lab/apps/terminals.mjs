@@ -4,7 +4,7 @@ import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { HERE, failures, lab, ready, record, settled, sleep, temp, until } from './lib.mjs'
 const dir = temp('terminal'), reader = join(HERE, 'read-raw.mjs'), only = process.argv[2]
-const git = 'E:/apps/Git/usr/bin'
+const git = ['E:/apps/Git/usr/bin', 'C:/Program Files/Git/usr/bin'].find(at => existsSync(at)) ?? ''
 /** 直接启动时，conhost 会接过我们给的空输入，马上当作读完而退出。让 PowerShell 代为打开，就不会带上输入输出。 */
 export const conhost = (args, more = '') => spawn('powershell.exe', ['-NoProfile', '-EncodedCommand', Buffer.from(`Start-Process conhost.exe ${more} -ArgumentList '${args.map(a => `"${a}"`).join(' ').replaceAll("'", "''")}'`, 'utf16le').toString('base64')], { stdio: 'ignore', windowsHide: true })
 const list = {

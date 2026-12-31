@@ -45,9 +45,12 @@ if (existsSync(home)) throw new Error(`${home} 已经在了，先看看是谁的
 const key = theKey(join(ROOT, 'target', 'trial', 'test.key'))
 let feed = {}
 const asked = []
-const server = createServer((request, response) => {
+// 要等什么发生以后，才把新版给出去。
+let gate = null
+const server = createServer(async (request, response) => {
   const path = decodeURI(request.url).replace(/^\/(jupen|zhupi)\//, '')
   asked.push(path)
+  if (path.endsWith('.exe')) await gate
   const body = feed[path]
   response.writeHead(body ? 200 : 404, { 'content-length': body?.length ?? 0 })
   response.end(body)
@@ -203,6 +206,8 @@ try {
   offer(next, third)
   stop()
   await sleep(500)
+  // 窗口开得慢的机器上，新版别抢在窗口前面备好。
+  gate = until(30, shown)
   start(program, [], { JUPEN_AWAY: '1' })
   const ready = await until(40, () => existsSync(join(update, 'ready.json')))
   await sleep(6000)
@@ -216,9 +221,10 @@ try {
   await sleep(1000)
   say(state.running && state.version === '0.1.1' && state.missing.includes('key') && !shown(), `jupen status 说得出还差什么（${state.missing}），也不弹窗口`)
 
-  // 再打开设置，说了改了什么；点“换回上一版”就回去，那一版不再装。
+  // 再打开设置，点开“改了什么”，里面能换回上一版；换回去以后，那一版不再装。
   start(program)
-  const returned = JSON.parse(execFileSync('pwsh', ['-NoProfile', '-File', join(import.meta.dirname, 'window.ps1'), program, '-Press', '换回上一版'], { encoding: 'utf8' })).pressed
+  const press = name => JSON.parse(execFileSync('pwsh', ['-NoProfile', '-File', join(import.meta.dirname, 'window.ps1'), program, '-Press', name], { encoding: 'utf8' })).pressed
+  const returned = press('改了什么') && press('换回上一版')
   say(returned && await until(20, () => which(program) === reissued && running()), '设置里说了改了什么，点一下换回了上一版')
   await sleep(6000)
   say(which(program) === reissued && !existsSync(join(update, 'ready.json')) && existsSync(bad), '换回来的那一版不再装')
@@ -231,8 +237,8 @@ try {
   // 搬到别的文件夹，再搬回来。里面有别人的东西，就自己另建一个文件夹。
   const again = () => spawnSync(second, ['--quiet'], { stdio: 'ignore' }).status === 0
   const moved = join(work, '别的盘', 'Jupen Trial'), old = home
-  // reg 按系统编码输出，路径里有中文。
-  const place = () => (new TextDecoder('gbk').decode(spawnSync('reg', ['query', uninstallKey, '/v', 'InstallLocation']).stdout).match(/REG_SZ\s+(.+?)\s*$/m) ?? [])[1]
+  // 路径里有中文，英文系统的 reg 印不出来。
+  const place = () => execFileSync('pwsh', ['-NoProfile', '-Command', `[Console]::OutputEncoding = [Text.Encoding]::UTF8; (Get-ItemProperty '${uninstallKey.replace('HKCU', 'HKCU:')}' -ErrorAction Ignore).InstallLocation; exit 0`], { encoding: 'utf8' }).trim()
   const move = async (to, dest) => {
     stop()
     await sleep(500)
