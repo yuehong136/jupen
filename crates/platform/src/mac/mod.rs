@@ -7,6 +7,7 @@ mod access;
 pub mod app;
 pub mod around;
 mod ax;
+mod click;
 pub mod clipboard;
 pub mod hear;
 mod ime;
@@ -26,6 +27,11 @@ pub fn prepare() {
         keys::learn_layout(main);
     }
     ime::help();
+}
+
+/// 从现在起，浮窗要用户点了才收键盘。只给露面时用户可能正在别处打字的那种程序用，浮窗露面以前叫。
+pub fn keys_after_click() {
+    click::only();
 }
 
 /// 程序退出前叫一次。

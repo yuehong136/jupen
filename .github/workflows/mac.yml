@@ -8,7 +8,7 @@ on:
       part:
         description: Which part to run
         type: choice
-        options: [all, look, type, hear, update]
+        options: [all, look, type, hear, guard, update]
 
 permissions:
   contents: read
@@ -41,6 +41,9 @@ jobs:
       - name: Take dictation
         if: always() && contains('all hear', inputs.part)
         run: sh scripts/hear-mac.sh target/debug/jupen look/hear
+      - name: Show what an agent is about to post
+        if: always() && contains('all guard', inputs.part)
+        run: sh scripts/guard-mac.sh target/debug/jupen look/guard
       - name: Update it, and see that access and keys survive
         if: always() && contains('all update', inputs.part)
         run: |

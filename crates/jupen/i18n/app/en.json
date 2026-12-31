@@ -550,6 +550,6 @@
   "outgoing.untold": "Not put into Chinese: {{why}}. This is the original",
   "outgoing.wish": "What should change?",
   "outgoing.send": "Post",
-  "outgoing.change": "Ask for the change",
+  "outgoing.change": "Ask to change",
   "outgoing.stop": "Don’t post"
 }

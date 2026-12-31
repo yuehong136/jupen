@@ -4,7 +4,7 @@ use std::ops::Range;
 use std::time::{Duration, Instant};
 
 use rune::{
-    AnyWindowSpec, AppSpec, Color, Cx, El, Key, KeyEvent, KeyPolicy, OverlayHandle, OverlayInput, OverlayLevel, OverlayOptions,
+    AnyWindowSpec, AppSpec, Color, Cx, Display, El, Key, KeyEvent, KeyPolicy, OverlayHandle, OverlayInput, OverlayLevel, OverlayOptions,
     OverlayPlacement, OverlaySpec, RunOptions, ScreenEdge, ScrollSpec, TextDecoration, TextEdit, TextStyle, Tx, WindowSpec, col, el, icon,
     row, text, text_input,
 };
@@ -114,16 +114,43 @@ impl Sheet {
 pub fn open(state: Sheet, then: impl FnOnce(OverlayHandle<Sheet>) + Send + 'static) {
     #[cfg(target_os = "linux")]
     rune::set_app_id(crate::brand::ID);
-    rune::run_windows_with(RunOptions { accessory: true }, move |_| -> Vec<AnyWindowSpec> {
+    rune::run_windows_with(RunOptions { accessory: true }, move |displays| -> Vec<AnyWindowSpec> {
         let mut app =
             AppSpec::without_init(crate::brand::name(), (320.0, 200.0), |_: &(), _| el()).with_state(()).keep_running().windowless();
         let spec = spec();
+        #[cfg(target_os = "macos")]
+        let spec = spec.on_created(|_| {
+            platform::prepare();
+            platform::keys_after_click();
+        });
         app.handle().update(|state, tx| bring_brush(tx, state));
         let paper = app.overlay(spec, state);
+        if let Some(display) = displays.iter().find(|display| display.primary).or(displays.first()) {
+            paper.set_placement(Some(corner(taken(display))));
+        }
         paper.show();
         then(paper);
         vec![WindowSpec::from_app("main", app).into()]
     });
+}
+
+/// 屏幕右边和底下，被程序坞、任务栏占了多少。Windows 上框架自己会让开。
+fn taken(display: &Display) -> (f32, f32) {
+    if cfg!(windows) { (0.0, 0.0) } else { gaps((display.position, display.size), display.work_area(), display.scale) }
+}
+
+type Area = ((i32, i32), (u32, u32));
+
+fn gaps((from, size): Area, (start, room): Area, scale: f64) -> (f32, f32) {
+    let gap = |from: i32, size: u32, start: i32, room: u32| {
+        let gap = i64::from(from) + i64::from(size) - i64::from(start) - i64::from(room);
+        (gap.max(0) as f64 / scale) as f32
+    };
+    (gap(from.0, size.0, start.0, room.0), gap(from.1, size.1, start.1, room.1))
+}
+
+fn corner((right, bottom): (f32, f32)) -> OverlayPlacement {
+    OverlayPlacement::Edge { edge: ScreenEdge::Bottom, margin: bottom, align: rune::Align::End, inset: right }
 }
 
 pub fn spec() -> OverlaySpec<Sheet> {
@@ -131,7 +158,7 @@ pub fn spec() -> OverlaySpec<Sheet> {
     #[cfg(windows)]
     let spec = spec.renderer(rune::RendererKind::Cpu);
     spec.options(OverlayOptions {
-        placement: Some(OverlayPlacement::Edge { edge: ScreenEdge::Bottom, margin: 0.0, align: rune::Align::End, inset: 0.0 }),
+        placement: Some(corner((0.0, 0.0))),
         input: OverlayInput::Regions,
         level: OverlayLevel::AboveOverlays,
         // 放上来时不要键盘，点了才给：用户可能正在别处打字，一个 Enter 就等于替他点了“发”。
@@ -311,13 +338,15 @@ fn bar(s: &Sheet, keys: bool) -> El {
     };
     let middle = if s.ready.is_some() { field() } else { bar_text(s.status()).role("status").px(8.0).grow(1.0).min_w(0.0).truncate() };
     let stop = button(t!("outgoing.stop"), cap("Esc"), false).on_press(|s: &mut Sheet| (s.choose)(Choice::Stop));
-    let go = if s.wish.text.trim().is_empty() { t!("outgoing.send") } else { t!("outgoing.change") };
+    // 打了字就是要改，别的先收起来，把地方留给字。清掉字，“不发”又回来。
+    let idle = s.wish.text.trim().is_empty();
+    let go = if idle { t!("outgoing.send") } else { t!("outgoing.change") };
     ink_bar(nib)
         .w_full()
         .min_h(BAR)
         .child(middle)
-        .children(s.demo.then(|| text(t!("slip.demo")).font(KEYCAP).color(faint).shrink_by(0.0)))
-        .child(stop)
+        .children((s.demo && idle).then(|| text(t!("slip.demo")).font(KEYCAP).color(faint).shrink_by(0.0)))
+        .children(idle.then_some(stop))
         .children(s.ready.is_some().then(|| button(go, cap("Enter"), true).on_press(Sheet::go)))
 }
 
@@ -362,6 +391,15 @@ mod tests {
         let chosen: Rc<RefCell<Vec<Choice>>> = Rc::default();
         let keep = chosen.clone();
         (Sheet::new("甲".into(), "It is done.".into(), false, move |choice| keep.borrow_mut().push(choice)), chosen)
+    }
+
+    #[test]
+    fn the_paper_stays_clear_of_the_dock() {
+        let screen = ((-1920, 40), (3840, 2160));
+        // 菜单栏在上面，不碍事；程序坞在底下，或者在右边。像素是两倍的屏幕，让的是一半。
+        assert_eq!(gaps(screen, ((-1920, 90), (3840, 1970)), 2.0), (0.0, 70.0));
+        assert_eq!(gaps(screen, ((-1920, 90), (3700, 2110)), 2.0), (70.0, 0.0));
+        assert_eq!(gaps(screen, screen, 2.0), (0.0, 0.0));
     }
 
     /// 刚能点的那一下多半是本来要点别的，不能就这么发出去。
