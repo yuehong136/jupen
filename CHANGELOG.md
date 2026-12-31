@@ -4,7 +4,7 @@ What changed in each version, in English and then in Chinese. Both go on the rel
 
 先写英文，再在“### 中文”下面写中文，写用户看得懂的话。“- ”开头的几条会显示在装好的朱批的更新提示里，跟着界面的语言。
 
-## Unreleased
+## 0.1.6
 
 - Settings is one page you can talk to. Type “以后给客户都软一点”, or hold `Alt E` and say it. What would change is marked in red, and your sentence on the page is rewritten the new way to show you. `Enter` keeps it, `Esc` drops it, and it can be undone. A short word such as “开机” finds the row
 - Change the language, the reader or the prompts, and your own sentence in settings is rewritten at once
